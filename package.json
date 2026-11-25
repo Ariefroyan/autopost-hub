@@ -1,0 +1,41 @@
+{
+  "name": "autopost-hub",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js",
+    "db:studio": "prisma studio",
+    "check:crypto": "node --env-file=.env scripts/check-crypto.mts",
+    "check:worker": "node --env-file=.env scripts/check-tahap3.mts",
+    "smoke": "node --env-file=.env scripts/smoke-test.cjs",
+    "check:oauth": "node --env-file=.env scripts/check-oauth.cjs"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "googleapis": "^190.0.0",
+    "lucide-react": "^1.79.0",
+    "next": "16.4.6",
+    "node-cron": "^4.6.0",
+    "prisma": "^6.19.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

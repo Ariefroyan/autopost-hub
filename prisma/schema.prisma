@@ -1,0 +1,54 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id          String          @id @default(cuid())
+  name        String // Contoh: "Kantor 1 — Utama"
+  description String?
+  apiToken    String          @unique // Contoh: "upl_live_k1_..."
+  isActive    Boolean         @default(true)
+  accounts    SocialAccount[]
+  posts       ScheduledPost[]
+  createdAt   DateTime        @default(now())
+}
+
+model SocialAccount {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  platform     String // "INSTAGRAM" | "FACEBOOK" | "TIKTOK" | "YOUTUBE"
+  accountName  String? // Contoh: "@brand_official"
+  platformId   String? // IG Business ID / Facebook Page ID / YT Channel ID
+  accessToken  String // Wajib terenkripsi AES-256-GCM
+  refreshToken String? // Wajib terenkripsi AES-256-GCM
+  expiresAt    DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, platform])
+}
+
+model ScheduledPost {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title         String
+  caption       String
+  mediaType     String    @default("VIDEO") // "VIDEO" | "IMAGE"
+  mediaFileName String // Nama file di /public/uploads
+  platforms     String // Dipisah koma: "INSTAGRAM,FACEBOOK,TIKTOK,YOUTUBE"
+  scheduledAt   DateTime
+  status        String    @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED"
+  platformLogs  String? // JSON log hasil per platform
+  createdBy     String    @default("MANUAL") // "MANUAL" | "AI_AGENT"
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, scheduledAt])
+  @@index([workspaceId, scheduledAt])
+}

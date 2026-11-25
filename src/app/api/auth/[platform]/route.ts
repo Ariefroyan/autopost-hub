@@ -1,0 +1,134 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { ApiError } from "@/lib/apiError";
+import {
+  STATE_COOKIE,
+  buildAuthorizeUrl,
+  createState,
+  exchangeCode,
+  isPlatformKey,
+  isProviderConfigured,
+  redirectUri,
+  saveAccount,
+  verifyState,
+} from "@/lib/oauth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const STATE_MAX_AGE = 600;
+
+function back(request: Request, path: string, init?: ResponseInit) {
+  return NextResponse.redirect(new URL(path, request.url), init);
+}
+
+function connectionsPath(workspaceId: string, params: Record<string, string>) {
+  const query = new URLSearchParams(params);
+  return `/workspaces/${workspaceId}/connections?${query.toString()}`;
+}
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ platform: string }> },
+) {
+  const { platform: raw } = await params;
+  const platform = raw.toUpperCase();
+
+  if (!isPlatformKey(platform)) {
+    return NextResponse.json({ error: "Platform tidak dikenal" }, { status: 404 });
+  }
+
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const stateParam = url.searchParams.get("state");
+  const providerError =
+    url.searchParams.get("error_description") ?? url.searchParams.get("error");
+
+  /* ---------- start ---------- */
+  if (!code && !providerError) {
+    const workspaceId = url.searchParams.get("workspaceId");
+    if (!workspaceId) {
+      return NextResponse.json({ error: "Parameter workspaceId wajib diisi" }, { status: 400 });
+    }
+
+    const workspace = await prisma.workspace.findUnique({
+      where: { id: workspaceId },
+      select: { id: true },
+    });
+    if (!workspace) {
+      return NextResponse.json({ error: "Workspace tidak ditemukan" }, { status: 404 });
+    }
+
+    if (!isProviderConfigured(platform)) {
+      return back(
+        request,
+        connectionsPath(workspaceId, {
+          platform,
+          error: `OAuth ${platform} belum dikonfigurasi. Isi kredensial aplikasi di .env lalu restart server.`,
+        }),
+      );
+    }
+
+    const state = createState(workspaceId, platform);
+    const response = back(request, buildAuthorizeUrl(request, platform, state));
+    response.cookies.set(STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/api/auth",
+      maxAge: STATE_MAX_AGE,
+    });
+    return response;
+  }
+
+  /* ---------- callback ---------- */
+  const cookieState = request.headers
+    .get("cookie")
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${STATE_COOKIE}=`))
+    ?.slice(STATE_COOKIE.length + 1);
+
+  const state = stateParam ? verifyState(stateParam) : null;
+
+  if (!state || !cookieState || cookieState !== stateParam || state.platform !== platform) {
+    const response = back(request, "/workspaces?error=OAuth state tidak valid atau kedaluwarsa. Coba hubungkan ulang.");
+    response.cookies.delete(STATE_COOKIE);
+    return response;
+  }
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: state.workspaceId },
+    select: { id: true },
+  });
+  if (!workspace) {
+    const response = back(request, "/workspaces?error=Workspace untuk OAuth ini sudah tidak ada.");
+    response.cookies.delete(STATE_COOKIE);
+    return response;
+  }
+
+  if (providerError) {
+    const response = back(
+      request,
+      connectionsPath(workspace.id, { platform, error: `Provider menolak: ${providerError}` }),
+    );
+    response.cookies.delete(STATE_COOKIE);
+    return response;
+  }
+
+  try {
+    const result = await exchangeCode(platform, code!, redirectUri(request, platform));
+    await saveAccount(workspace.id, platform, result);
+
+    const response = back(request, connectionsPath(workspace.id, { platform, connected: platform }));
+    response.cookies.delete(STATE_COOKIE);
+    return response;
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Gagal menukar kode OAuth";
+    console.error(`[oauth:${platform}]`, error);
+
+    const response = back(request, connectionsPath(workspace.id, { platform, error: message }));
+    response.cookies.delete(STATE_COOKIE);
+    return response;
+  }
+}
