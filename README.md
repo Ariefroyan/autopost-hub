@@ -51,6 +51,34 @@ Set `ADMIN_PASSWORD` di `.env`. Semua halaman dan API internal langsung minta lo
 `ADMIN_PASSWORD` kosong = mode development tanpa login (ada peringatan di log
 saat `NODE_ENV=production`). Isi sebelum server menghadap internet.
 
+## Deploy ke Proxmox (GitHub Actions)
+
+Setiap push ke `main` menjalankan `.github/workflows/deploy.yml`: job `verify` build di
+runner GitHub, lalu job `deploy` SSH ke server Proxmox, `git reset --hard origin/main`,
+`npm ci`, `prisma migrate deploy`, `npm run build`, dan `pm2 restart`.
+
+Secret yang harus diisi di **Settings → Secrets and variables → Actions**:
+
+| Secret | Contoh | Keterangan |
+| --- | --- | --- |
+| `PROXMOX_HOST` | `192.168.1.50` | IP container/VM |
+| `PROXMOX_PORT` | `22` | Port SSH (opsional) |
+| `PROXMOX_USER` | `root` | User SSH |
+| `PROXMOX_SSH_KEY` | isi `~/.ssh/id_ed25519` | **private** key khusus deploy |
+| `DEPLOY_PATH` | `/opt/autopost-hub` | Folder app di server |
+
+Prasyarat di server (sekali saja): Node 22+, PM2 (`npm i -g pm2`), git, dan `.env`
+yang sudah terisi (`ENCRYPTION_KEY`, `PUBLIC_BASE_URL`, `ADMIN_PASSWORD`). `.env` tidak
+ikut repo, jadi harus dibuat manual di server.
+
+Buat deploy key di server:
+
+```bash
+ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/github-deploy -N ""
+cat ~/.ssh/github-deploy.pub >> ~/.ssh/authorized_keys
+cat ~/.ssh/github-deploy   # tempel sebagai secret PROXMOX_SSH_KEY
+```
+
 ## Smoke Test Pra-Deploy
 
 Jalankan setelah `npm run build`, terhadap server produksi lokal:
