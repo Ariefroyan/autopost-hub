@@ -1,4 +1,4 @@
-name: Deploy ke Proxmox
+name: Deploy ke VM autopost
 
 on:
   push:
@@ -6,66 +6,31 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-proxmox
+  group: deploy-vm
   cancel-in-progress: false
 
+# Deploy berjalan di self-hosted runner (label "autopost") yang terpasang
+# DI DALAM VM autopost-hub, sehingga tidak butuh akses SSH dari luar.
 jobs:
-  verify:
-    name: Verifikasi build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx prisma generate
-      - run: npx tsc --noEmit
-      - run: npm run build
-
   deploy:
-    name: Deploy
-    needs: verify
-    runs-on: ubuntu-latest
-    environment: production
+    runs-on: [self-hosted, autopost]
+    timeout-minutes: 20
     steps:
-      - name: Siapkan SSH
+      - name: Deploy
         run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "${{ secrets.PROXMOX_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          PORT="${{ secrets.PROXMOX_PORT }}"
-          ssh-keyscan -p "${PORT:-22}" -H "${{ secrets.PROXMOX_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Pull, migrate, build, restart
-        run: |
-          ssh -i ~/.ssh/deploy_key \
-              -p "${{ secrets.PROXMOX_PORT || '22' }}" \
-              "${{ secrets.PROXMOX_USER }}@${{ secrets.PROXMOX_HOST }}" \
-              "bash -s" <<'REMOTE'
           set -euo pipefail
-          cd "${{ secrets.DEPLOY_PATH }}"
-
-          test -f .env || { echo "FATAL: .env tidak ada di $(pwd)"; exit 1; }
-
-          git fetch --all --prune
-          git checkout --force main
+          cd /opt/autopost-hub
+          git fetch --prune origin
           git reset --hard origin/main
-
           npm ci
           npx prisma migrate deploy
           npm run build
-
-          # PM2 dipakai sebagai process manager; kalau belum ada, daftarkan sekali.
           if pm2 describe autopost-hub >/dev/null 2>&1; then
             pm2 restart autopost-hub --update-env
           else
             pm2 start npm --name autopost-hub -- start
           fi
           pm2 save
-
           sleep 3
-          curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/login" >/dev/null
-          echo "Deploy selesai: $(git rev-parse --short HEAD)"
-          REMOTE
+          curl -fsS "http://127.0.0.1:3000/login" >/dev/null
+          echo "live: $(git rev-parse --short HEAD)"

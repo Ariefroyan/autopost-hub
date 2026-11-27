@@ -51,32 +51,30 @@ Set `ADMIN_PASSWORD` di `.env`. Semua halaman dan API internal langsung minta lo
 `ADMIN_PASSWORD` kosong = mode development tanpa login (ada peringatan di log
 saat `NODE_ENV=production`). Isi sebelum server menghadap internet.
 
-## Deploy ke Proxmox (GitHub Actions)
+## Deploy ke VM Proxmox (GitHub Actions, self-hosted runner)
 
-Setiap push ke `main` menjalankan `.github/workflows/deploy.yml`: job `verify` build di
-runner GitHub, lalu job `deploy` SSH ke server Proxmox, `git reset --hard origin/main`,
-`npm ci`, `prisma migrate deploy`, `npm run build`, dan `pm2 restart`.
+Setiap push ke `main` memicu `.github/workflows/deploy.yml`. Job berjalan di
+self-hosted runner berlabel `autopost` yang terpasang **di dalam VM**, jadi tidak
+butuh secret SSH dari luar: `git reset --hard origin/main`, `npm ci`,
+`prisma migrate deploy`, `npm run build`, lalu `pm2 restart`.
 
-Secret yang harus diisi di **Settings → Secrets and variables → Actions**:
+Setup sekali (dari Windows, file `scripts/proxmox-create-vm.sh` dipipe ke host PVE):
 
-| Secret | Contoh | Keterangan |
-| --- | --- | --- |
-| `PROXMOX_HOST` | `192.168.1.50` | IP container/VM |
-| `PROXMOX_PORT` | `22` | Port SSH (opsional) |
-| `PROXMOX_USER` | `root` | User SSH |
-| `PROXMOX_SSH_KEY` | isi `~/.ssh/id_ed25519` | **private** key khusus deploy |
-| `DEPLOY_PATH` | `/opt/autopost-hub` | Folder app di server |
+```powershell
+Get-Content -Raw -LiteralPath "scripts\proxmox-create-vm.sh" | ssh root@<ip-pve> "bash -s"
+```
 
-Prasyarat di server (sekali saja): Node 22+, PM2 (`npm i -g pm2`), git, dan `.env`
-yang sudah terisi (`ENCRYPTION_KEY`, `PUBLIC_BASE_URL`, `ADMIN_PASSWORD`). `.env` tidak
-ikut repo, jadi harus dibuat manual di server.
+Script menghapus VM lama (default VMID 105), membuat VM Ubuntu 24.04 (2 vCPU,
+4 GB, 32 GB, static IP 192.168.1.62), meng-install Node 22 + PM2, clone repo,
+migrate + build + start, dan mendaftarkan runner GitHub. Token pendaftaran runner
+berlaku 1 jam — ambil ulang bila lewat: `gh api -X POST repos/<owner>/<repo>/actions/runners/registration-token --jq .token`.
 
-Buat deploy key di server:
+Isi `.env` di VM untuk kredensial nyata:
 
 ```bash
-ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/github-deploy -N ""
-cat ~/.ssh/github-deploy.pub >> ~/.ssh/authorized_keys
-cat ~/.ssh/github-deploy   # tempel sebagai secret PROXMOX_SSH_KEY
+ssh ubuntu@192.168.1.62
+nano /opt/autopost-hub/.env    # ADMIN_PASSWORD + kredensial OAuth
+pm2 restart autopost-hub --update-env
 ```
 
 ## Smoke Test Pra-Deploy
