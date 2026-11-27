@@ -90,9 +90,11 @@ qm cloudinit update "$VMID"
 qm start "$VMID"
 
 # ---- 3. tunggu SSH ----
+# VM dibuat ulang = host key baru; known_hosts lama membuat ssh gagal diam-diam
+ssh-keygen -R "$EXPECTED_IP" >/dev/null 2>&1 || true
 log "Menunggu SSH di $EXPECTED_IP"
 READY=0
-for _ in $(seq 1 48); do
+for _ in $(seq 1 96); do
   if ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 \
       "$CIUSER@$EXPECTED_IP" true 2>/dev/null; then READY=1; break; fi
   sleep 5
