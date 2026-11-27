@@ -36,7 +36,7 @@ die() { printf 'FATAL: %s\n' "$*" >&2; exit 1; }
 command -v qm >/dev/null || die "qm tidak ada - jalankan di host Proxmox."
 [[ $EUID -eq 0 ]] || die "jalankan sebagai root."
 pvesm status --storage "$STORAGE" >/dev/null || die "storage '$STORAGE' tidak ada. Cek: pvesm status"
-command -v curl >/dev/null || apt-get update -qq && apt-get install -y -qq curl >/dev/null
+command -v curl >/dev/null || { apt-get update -qq; apt-get install -y -qq curl; }
 
 # IP yang diharapkan diambil dari IPCONFIG statis (tanpa bergantung guest agent).
 EXPECTED_IP=$(printf '%s' "$IPCONFIG" | sed -n 's/.*ip=\([0-9.]*\)\/.*/\1/p')
