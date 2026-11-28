@@ -103,6 +103,8 @@ export function buildAuthorizeUrl(
       throw new ApiError(500, "INSTAGRAM_UNIFIED_CONFIG_ID belum diset (Unified login Instagram)");
     }
     params.set("config_id", configId);
+    // Unified login: izin ditentukan oleh konfigurasi, bukan parameter scope.
+    params.delete("scope");
   }
 
   if (platform === "TIKTOK") {
