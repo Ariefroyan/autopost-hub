@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { useWorkspace } from "@/components/WorkspaceProvider";
-import { ThemeSwitch, ThemeToggleButton } from "@/components/ThemeToggle";
+import { ThemeToggleButton } from "@/components/ThemeToggle";
 
 type NavItem = {
   label: string;
@@ -120,12 +120,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="mt-0.5 text-[10px] text-slate-400 dark:text-zinc-500">
             Scheduler lokal · SQLite
           </p>
-        </div>
-        <div>
-          <p className="px-1 pb-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-zinc-500">
-            Tampilan
-          </p>
-          <ThemeSwitch />
         </div>
       </div>
     </div>
