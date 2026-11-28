@@ -10,6 +10,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
 type Provider = {
   idEnv: string;
   secretEnv: string;
+  configIdEnv?: string;
   scope: string;
   authorizeUrl: string;
 };
@@ -18,8 +19,9 @@ const PROVIDERS: Record<PlatformKey, Provider> = {
   INSTAGRAM: {
     idEnv: "INSTAGRAM_APP_ID",
     secretEnv: "INSTAGRAM_APP_SECRET",
+    configIdEnv: "INSTAGRAM_UNIFIED_CONFIG_ID",
     scope: "instagram_business_basic,instagram_business_content_publish",
-    authorizeUrl: "https://www.instagram.com/oauth/authorize",
+    authorizeUrl: "https://www.facebook.com/v23.0/dialog/oauth",
   },
   FACEBOOK: {
     idEnv: "FACEBOOK_APP_ID",
@@ -95,6 +97,14 @@ export function buildAuthorizeUrl(
     state,
   });
 
+  if (platform === "INSTAGRAM") {
+    const configId = provider.configIdEnv ? process.env[provider.configIdEnv]?.trim() : undefined;
+    if (!configId) {
+      throw new ApiError(500, "INSTAGRAM_UNIFIED_CONFIG_ID belum diset (Unified login Instagram)");
+    }
+    params.set("config_id", configId);
+  }
+
   if (platform === "TIKTOK") {
     const key = params.get("client_id")!;
     params.delete("client_id");
@@ -150,48 +160,66 @@ function formBody(values: Record<string, string>) {
 
 async function exchangeInstagram(code: string, uri: string): Promise<OAuthAccountResult> {
   const { provider, clientId, clientSecret } = credentials("INSTAGRAM");
-  if (!clientId || !clientSecret) throw new ApiError(500, `${provider.idEnv} belum diset`);
+  const configId = provider.configIdEnv ? process.env[provider.configIdEnv]?.trim() : undefined;
+  if (!clientId || !clientSecret || !configId) {
+    throw new ApiError(500, "Kredensial Unified login Instagram belum lengkap (INSTAGRAM_APP_ID/SECRET + INSTAGRAM_UNIFIED_CONFIG_ID)");
+  }
 
-  // Meta kadang membalas token di top-level, kadang dibungkus `data[]`.
+  // Unified login: tukar kode → user access token via Facebook Graph API.
   const shortRaw = await requestJson<{
     access_token?: string;
     data?: { access_token?: string }[];
-  }>("https://api.instagram.com/oauth/access_token", {
+  }>("https://graph.facebook.com/v23.0/oauth/access_token", {
     method: "POST",
     ...formBody({
       client_id: clientId,
       client_secret: clientSecret,
-      grant_type: "authorization_code",
       redirect_uri: uri,
+      grant_type: "authorization_code",
       code,
     }),
   });
   const shortToken = shortRaw.access_token ?? shortRaw.data?.[0]?.access_token;
   if (!shortToken) {
-    throw new ApiError(502, "Instagram tidak mengembalikan access token. Cek App ID/Secret dan redirect URI.");
+    throw new ApiError(502, "Instagram tidak mengembalikan access token. Cek App ID/Secret, config_id, dan redirect URI.");
   }
 
+  // Perpanjang ke long-lived token (60 hari).
   const long = await requestJson<{ access_token: string; expires_in?: number }>(
-    `https://graph.instagram.com/access_token?${new URLSearchParams({
-      grant_type: "ig_exchange_token",
+    `https://graph.facebook.com/v23.0/oauth/access_token?${new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: clientId,
       client_secret: clientSecret,
-      access_token: shortToken,
+      fb_exchange_token: shortToken,
     })}`,
   );
+  if (!long.access_token) {
+    throw new ApiError(502, "Gagal memperpanjang token Instagram (fb_exchange_token).");
+  }
 
-  const me = await requestJson<{ user_id?: string; id?: string; username?: string }>(
-    `https://graph.instagram.com/v23.0/me?${new URLSearchParams({
-      fields: "user_id,username,account_type",
+  // Ambil Instagram Business Account yang terhubung dari token user.
+  const me = await requestJson<{
+    instagram_business_account?: { id?: string; username?: string };
+  }>(
+    `https://graph.facebook.com/v23.0/me?${new URLSearchParams({
+      fields: "instagram_business_account{id,username}",
       access_token: long.access_token,
     })}`,
   );
+  const ig = me.instagram_business_account;
+  if (!ig?.id) {
+    throw new ApiError(
+      400,
+      "Akun Instagram Business tidak ditemukan. Pastikan akun IG bertipe Professional/Business dan terhubung ke app ini di Meta.",
+    );
+  }
 
   return {
     accessToken: long.access_token,
-    refreshToken: null,
+    refreshToken: long.access_token, // dipakai ulang saat refresh (fb_exchange_token)
     expiresAt: long.expires_in ? new Date(Date.now() + long.expires_in * 1000) : null,
-    accountName: me.username ? `@${me.username}` : null,
-    platformId: me.user_id ?? me.id ?? null,
+    accountName: ig.username ? `@${ig.username}` : null,
+    platformId: ig.id,
   };
 }
 

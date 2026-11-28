@@ -2,7 +2,7 @@ import { ApiError } from "@/lib/apiError";
 import { requestJson, sleep } from "./http";
 import type { UploadContext, UploadResult } from "./types";
 
-const GRAPH = "https://graph.instagram.com/v23.0";
+const GRAPH = "https://graph.facebook.com/v23.0";
 const POLL_INTERVAL_MS = 6_000;
 const POLL_TIMEOUT_MS = 5 * 60_000;
 

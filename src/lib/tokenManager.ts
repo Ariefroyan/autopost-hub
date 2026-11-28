@@ -19,10 +19,18 @@ type Refreshed = {
 };
 
 async function refreshInstagram(accessToken: string): Promise<Refreshed> {
+  const clientId = process.env.INSTAGRAM_APP_ID;
+  const clientSecret = process.env.INSTAGRAM_APP_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new ApiError(401, "Kredensial Instagram tidak lengkap. Reconnect OAuth diperlukan.");
+  }
+
   const response = await fetch(
-    `https://graph.instagram.com/refresh_access_token?${new URLSearchParams({
-      grant_type: "ig_refresh_token",
-      access_token: accessToken,
+    `https://graph.facebook.com/v23.0/oauth/access_token?${new URLSearchParams({
+      grant_type: "fb_exchange_token",
+      client_id: clientId,
+      client_secret: clientSecret,
+      fb_exchange_token: accessToken,
     })}`,
     { signal: AbortSignal.timeout(20_000) },
   );
