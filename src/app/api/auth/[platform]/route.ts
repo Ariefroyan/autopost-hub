@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { publicOrigin } from "@/lib/publicUrl";
 import { ApiError } from "@/lib/apiError";
 import {
   STATE_COOKIE,
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 const STATE_MAX_AGE = 600;
 
 function back(request: Request, path: string, init?: ResponseInit) {
-  return NextResponse.redirect(new URL(path, request.url), init);
+  return NextResponse.redirect(new URL(path, publicOrigin(request)), init);
 }
 
 function connectionsPath(workspaceId: string, params: Record<string, string>) {

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { encryptToken } from "@/lib/crypto";
 import { ApiError } from "@/lib/apiError";
 import { PLATFORM_KEYS, type PlatformKey } from "@/lib/platforms";
+import { publicOrigin } from "@/lib/publicUrl";
 
 export const STATE_COOKIE = "autopost_oauth_state";
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -75,8 +76,7 @@ export function isProviderConfigured(platform: PlatformKey) {
 }
 
 export function redirectUri(request: Request, platform: PlatformKey) {
-  const base = process.env.PUBLIC_BASE_URL?.replace(/\/+$/, "") ?? new URL(request.url).origin;
-  return `${base}/api/auth/${platform.toLowerCase()}`;
+  return `${publicOrigin(request)}/api/auth/${platform.toLowerCase()}`;
 }
 
 /* ---------- authorize ---------- */

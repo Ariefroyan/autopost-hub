@@ -3,6 +3,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { ApiError } from "@/lib/apiError";
+import { publicOrigin } from "@/lib/publicUrl";
 
 export const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -81,8 +82,7 @@ export function mimeForFile(fileName: string) {
 }
 
 export function publicMediaUrl(request: Request, fileName: string) {
-  const base = process.env.PUBLIC_BASE_URL?.replace(/\/+$/, "") ?? new URL(request.url).origin;
-  return `${base}/api/uploads/${encodeURIComponent(fileName)}`;
+  return `${publicOrigin(request)}/api/uploads/${encodeURIComponent(fileName)}`;
 }
 
 /**
