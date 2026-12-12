@@ -10,9 +10,10 @@ const platforms = [
     key: "INSTAGRAM",
     idKey: "INSTAGRAM_APP_ID",
     secretKey: "INSTAGRAM_APP_SECRET",
+    extraKeys: ["INSTAGRAM_UNIFIED_CONFIG_ID"],
     scope: "instagram_business_basic, instagram_business_content_publish",
     dashboard: "Meta App > Instagram > API setup with Instagram login > Business login settings",
-    note: "Akun IG harus Business/Creator.",
+    note: "Akun IG harus Business/Creator. Unified login wajib INSTAGRAM_UNIFIED_CONFIG_ID (Facebook Login for Business > Configurations).",
   },
   {
     key: "FACEBOOK",
@@ -53,14 +54,27 @@ if (/localhost|127\.0\.0\.1/.test(base)) {
 const looksPlaceholder = (value) =>
   !value || /^(isi|xxx|changeme|your|placeholder)/i.test(value) || value.length < 8;
 
+const extraValues = (platform) =>
+  (platform.extraKeys ?? []).map((key) => [key, (process.env[key] ?? "").trim()]);
+const isReady = (platform) =>
+  Boolean(
+    (process.env[platform.idKey] ?? "").trim() &&
+      (process.env[platform.secretKey] ?? "").trim() &&
+      extraValues(platform).every(([, value]) => value),
+  );
+
 for (const platform of platforms) {
   const id = (process.env[platform.idKey] ?? "").trim();
   const secret = (process.env[platform.secretKey] ?? "").trim();
-  const ready = Boolean(id && secret);
+  const extras = extraValues(platform);
+  const ready = isReady(platform);
 
   console.log(`\n${platform.key} — ${ready ? "SIAP" : "BELUM DIKONFIGURASI"}`);
   console.log(`  ${platform.idKey}: ${id ? `${id.slice(0, 4)}…${id.slice(-2)} (${id.length} karakter)` : "kosong"}`);
   console.log(`  ${platform.secretKey}: ${secret ? `terisi (${secret.length} karakter)` : "kosong"}`);
+  for (const [key, value] of extras) {
+    console.log(`  ${key}: ${value ? `terisi (${value.length} karakter)` : "kosong"}`);
+  }
   if (base) console.log(`  Redirect URI  : ${base}/api/auth/${platform.key.toLowerCase()}`);
   console.log(`  Scope         : ${platform.scope}`);
   console.log(`  Ambil di      : ${platform.dashboard}`);
@@ -78,9 +92,7 @@ for (const platform of platforms) {
 }
 
 console.log("\nRingkasan");
-const readyCount = platforms.filter(
-  (platform) => (process.env[platform.idKey] ?? "").trim() && (process.env[platform.secretKey] ?? "").trim(),
-).length;
+const readyCount = platforms.filter(isReady).length;
 console.log(`  Siap dipakai: ${readyCount}/4`);
 console.log(`  PUBLIC_BASE_URL: ${base || "<kosong>"}`);
 if (problems.length > 0) {

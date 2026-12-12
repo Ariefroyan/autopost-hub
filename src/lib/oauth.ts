@@ -71,8 +71,9 @@ function credentials(platform: PlatformKey) {
 }
 
 export function isProviderConfigured(platform: PlatformKey) {
-  const { clientId, clientSecret } = credentials(platform);
-  return Boolean(clientId && clientSecret);
+  const { provider, clientId, clientSecret } = credentials(platform);
+  const configId = provider.configIdEnv ? process.env[provider.configIdEnv]?.trim() : "n/a";
+  return Boolean(clientId?.trim() && clientSecret?.trim() && configId);
 }
 
 export function redirectUri(request: Request, platform: PlatformKey) {
@@ -163,7 +164,7 @@ function formBody(values: Record<string, string>) {
 async function exchangeInstagram(code: string, uri: string): Promise<OAuthAccountResult> {
   const { provider, clientId, clientSecret } = credentials("INSTAGRAM");
   const configId = provider.configIdEnv ? process.env[provider.configIdEnv]?.trim() : undefined;
-  if (!clientId || !clientSecret || !configId) {
+  if (!clientId?.trim() || !clientSecret?.trim() || !configId) {
     throw new ApiError(500, "Kredensial Unified login Instagram belum lengkap (INSTAGRAM_APP_ID/SECRET + INSTAGRAM_UNIFIED_CONFIG_ID)");
   }
 
