@@ -17,6 +17,7 @@ export default async function DashboardPage() {
     mediaType: post.mediaType,
     mediaFileName: post.mediaFileName,
     platforms: post.platforms,
+    targetAccountIds: post.targetAccountIds,
     scheduledAt: post.scheduledAt.toISOString(),
     status: post.status,
     platformLogs: post.platformLogs,
@@ -25,5 +26,12 @@ export default async function DashboardPage() {
     workspace: post.workspace,
   }));
 
-  return <DashboardClient initialPosts={posts} />;
+  const connectedRows = await prisma.socialAccount.findMany({
+    distinct: ["workspaceId"],
+    select: { workspaceId: true },
+  });
+
+  return (
+    <DashboardClient initialPosts={posts} connectedWorkspaceCount={connectedRows.length} />
+  );
 }

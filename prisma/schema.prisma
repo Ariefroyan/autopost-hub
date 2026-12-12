@@ -30,7 +30,9 @@ model SocialAccount {
   expiresAt    DateTime?
   updatedAt    DateTime  @updatedAt
 
-  @@unique([workspaceId, platform])
+  // Satu workspace boleh punya banyak akun per platform (banyak Page/channel).
+  // Reconnect akun yang sama tidak menggandakan baris.
+  @@unique([workspaceId, platform, platformId])
 }
 
 model ScheduledPost {
@@ -41,7 +43,8 @@ model ScheduledPost {
   caption       String
   mediaType     String    @default("VIDEO") // "VIDEO" | "IMAGE"
   mediaFileName String // Nama file di /public/uploads
-  platforms     String // Dipisah koma: "INSTAGRAM,FACEBOOK,TIKTOK,YOUTUBE"
+  platforms     String // Ringkasan kompatibilitas, dipisah koma: "INSTAGRAM,FACEBOOK"
+  targetAccountIds String @default("[]") // JSON array SocialAccount.id yang dipilih
   scheduledAt   DateTime
   status        String    @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED"
   platformLogs  String? // JSON log hasil per platform

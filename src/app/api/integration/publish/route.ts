@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     }
 
     // workspaceId milik body sengaja diabaikan: data selalu masuk ke workspace pemilik token.
-    const { post, publicMediaUrl } = await createPostFromForm({
+    const { post, publicMediaUrl, targetAccountIds } = await createPostFromForm({
       request,
       workspace,
       form,
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
         status: post.status,
         scheduledAt: post.scheduledAt.toISOString(),
         publicMediaUrl,
+        targetAccountIds,
       },
       { status: 201 },
     );

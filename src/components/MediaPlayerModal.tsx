@@ -190,11 +190,19 @@ function ImageViewer({ src }: { src: string }) {
 
 function LogRow({ platform, log, pending }: { platform: PlatformKey; log?: PlatformLog; pending: boolean }) {
   const success = log?.status === "SUCCESS";
+  const who = log?.accountName ?? null;
   return (
     <div className="rounded-xl border border-slate-200 p-3 dark:border-zinc-800">
       <div className="flex items-center gap-2">
         <PlatformIcon platform={platform} className="h-4 w-4 text-slate-500 dark:text-zinc-400" />
-        <span className="text-sm font-semibold text-slate-800 dark:text-zinc-100">{PLATFORMS[platform].label}</span>
+        <span className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-zinc-100">
+          {who ?? PLATFORMS[platform].label}
+        </span>
+        {who ? (
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">
+            {PLATFORMS[platform].short}
+          </span>
+        ) : null}
         <span className="ml-auto">
           {pending ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300">
@@ -374,14 +382,42 @@ export function MediaPlayerModal({
                   ))}
                 </div>
                 <div className="space-y-2">
-                  {platforms.map((platform) => (
-                    <LogRow
-                      key={platform}
-                      platform={platform}
-                      log={logs.find((log) => log.platform.toUpperCase() === platform)}
-                      pending={post.status === "PENDING" || post.status === "PROCESSING"}
-                    />
-                  ))}
+                  {logs.length > 0
+                    ? logs.map((log) => {
+                        const platform = log.platform.toUpperCase();
+                        const known = (PLATFORMS as Record<string, unknown>)[platform] !== undefined;
+                        if (!known) {
+                          // Log sistem (mis. SCHEDULER) atau akun yang sudah dihapus.
+                          return (
+                            <div
+                              key={log.accountId ?? platform}
+                              className="rounded-xl border border-dashed border-slate-200 p-3 dark:border-zinc-800"
+                            >
+                              <p className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
+                                {log.accountName ?? platform}
+                              </p>
+                              <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                                {log.message ?? "Tidak ada pesan."}
+                              </p>
+                            </div>
+                          );
+                        }
+                        return (
+                          <LogRow
+                            key={log.accountId ?? `${platform}:${log.accountName ?? "x"}`}
+                            platform={platform as PlatformKey}
+                            log={log}
+                            pending={post.status === "PENDING" || post.status === "PROCESSING"}
+                          />
+                        );
+                      })
+                    : platforms.map((platform) => (
+                        <LogRow
+                          key={platform}
+                          platform={platform}
+                          pending={post.status === "PENDING" || post.status === "PROCESSING"}
+                        />
+                      ))}
                 </div>
               </div>
 

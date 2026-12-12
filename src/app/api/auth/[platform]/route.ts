@@ -69,7 +69,10 @@ export async function GET(
       );
     }
 
-    const state = createState(workspaceId, platform);
+    // Page Facebook opsional: user bisa memilih Page mana yang ditambahkan,
+    // sehingga satu workspace menampung banyak Page.
+    const pageId = url.searchParams.get("pageId")?.trim() || null;
+    const state = createState(workspaceId, platform, pageId);
     const response = back(request, buildAuthorizeUrl(request, platform, state));
     response.cookies.set(STATE_COOKIE, state, {
       httpOnly: true,
@@ -117,10 +120,17 @@ export async function GET(
   }
 
   try {
-    const result = await exchangeCode(platform, code!, redirectUri(request, platform));
-    await saveAccount(workspace.id, platform, result);
+    const result = await exchangeCode(platform, code!, redirectUri(request, platform), state.pageId ?? null);
+    const account = await saveAccount(workspace.id, platform, result);
 
-    const response = back(request, connectionsPath(workspace.id, { platform, connected: platform }));
+    const response = back(
+      request,
+      connectionsPath(workspace.id, {
+        platform,
+        connected: platform,
+        account: account.accountName ?? account.platformId ?? account.id,
+      }),
+    );
     response.cookies.delete(STATE_COOKIE);
     return response;
   } catch (error) {

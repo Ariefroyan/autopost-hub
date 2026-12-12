@@ -21,6 +21,7 @@ import {
 } from "@/lib/format";
 import {
   PLATFORM_KEYS,
+  PLATFORMS,
   parseLogs,
   parsePlatforms,
   type PlatformKey,
@@ -80,26 +81,41 @@ function PlatformStatusDots({ post }: { post: PostDTO }) {
 
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      {platforms.map((platform) => {
-        const log = logs.find((entry) => entry.platform.toUpperCase() === platform);
-        const tone = pending
-          ? "bg-amber-400"
-          : log?.status === "SUCCESS"
-            ? "bg-emerald-500"
-            : "bg-red-500";
-        return (
-          <span
-            key={platform}
-            title={`${platform}: ${pending ? "menunggu" : log?.status ?? "tidak ada log"}`}
-            className={`h-1.5 w-1.5 rounded-full ${tone}`}
-          />
-        );
-      })}
+      {logs.length > 0
+        ? logs.map((log) => {
+            const tone = pending
+              ? "bg-amber-400"
+              : log.status === "SUCCESS"
+                ? "bg-emerald-500"
+                : "bg-red-500";
+            const platform = log.platform.toUpperCase();
+            const who = log.accountName ?? (platform in PLATFORMS ? PLATFORMS[platform as PlatformKey].label : platform);
+            return (
+              <span
+                key={log.accountId ?? platform}
+                title={`${who}: ${pending ? "menunggu" : log.status}`}
+                className={`h-1.5 w-1.5 rounded-full ${tone}`}
+              />
+            );
+          })
+        : platforms.map((platform) => (
+            <span
+              key={platform}
+              title={`${PLATFORMS[platform].label}: menunggu akun`}
+              className="h-1.5 w-1.5 rounded-full bg-amber-400"
+            />
+          ))}
     </div>
   );
 }
 
-export function DashboardClient({ initialPosts }: { initialPosts: PostDTO[] }) {
+export function DashboardClient({
+  initialPosts,
+  connectedWorkspaceCount,
+}: {
+  initialPosts: PostDTO[];
+  connectedWorkspaceCount: number;
+}) {
   const { workspaces, selectedId, setSelectedId } = useWorkspace();
   const { toast, showToast, dismissToast } = useToast();
   const [posts, setPosts] = useState(initialPosts);
@@ -126,10 +142,10 @@ export function DashboardClient({ initialPosts }: { initialPosts: PostDTO[] }) {
       pending,
       completed,
       failed,
-      connected: workspaces.filter((workspace) => workspace.isActive).length,
+      connected: connectedWorkspaceCount,
       total: filtered.length,
     };
-  }, [filtered, workspaces]);
+  }, [filtered, connectedWorkspaceCount]);
 
   async function handleRetry(post: PostDTO) {
     setRetryingId(post.id);
@@ -390,7 +406,6 @@ export function DashboardClient({ initialPosts }: { initialPosts: PostDTO[] }) {
                         ? "TikTok Video"
                         : "YouTube Shorts"}
                 </span>
-                <span className="ml-auto text-[10px] text-slate-400 dark:text-zinc-500">siap</span>
               </div>
             ))}
           </div>

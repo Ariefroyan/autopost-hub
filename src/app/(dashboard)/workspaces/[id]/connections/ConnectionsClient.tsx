@@ -10,19 +10,13 @@ import {
   ExternalLink,
   Loader2,
   PlugZap,
-  RefreshCw,
+  Plus,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
 } from "lucide-react";
 import type { SocialAccountDTO, WorkspaceDTO } from "@/lib/types";
-import {
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  CARD,
-  PlatformIcon,
-  Toast,
-  useToast,
-} from "@/components/ui";
+import { BTN_PRIMARY, BTN_SECONDARY, CARD, PlatformIcon, Toast, useToast } from "@/components/ui";
 import { PLATFORM_KEYS, PLATFORMS, type PlatformKey } from "@/lib/platforms";
 import { expiryState, formatExpiry } from "@/lib/format";
 import { useEffect, useState } from "react";
@@ -47,13 +41,6 @@ const STATUS_COPY: Record<CardStatus, { label: string; className: string }> = {
   },
 };
 
-const SCOPES: Record<PlatformKey, string> = {
-  INSTAGRAM: "instagram_business_basic · instagram_business_content_publish",
-  FACEBOOK: "pages_show_list · pages_manage_posts · pages_manage_videos",
-  TIKTOK: "user.info.basic · video.publish · video.upload",
-  YOUTUBE: "youtube.upload · youtube.readonly",
-};
-
 const TILE: Record<PlatformKey, string> = {
   INSTAGRAM: "bg-gradient-to-br from-fuchsia-500 via-rose-500 to-amber-400",
   FACEBOOK: "bg-[#1877F2]",
@@ -61,12 +48,22 @@ const TILE: Record<PlatformKey, string> = {
   YOUTUBE: "bg-[#FF0000]",
 };
 
-function getStatus(account?: SocialAccountDTO): CardStatus {
-  if (!account) return "DISCONNECTED";
+const HINT: Record<PlatformKey, string> = {
+  INSTAGRAM: "Reels & feed foto · 1 akun per IG Business",
+  FACEBOOK: "Page Reels & feed · banyak Page per akun",
+  TIKTOK: "Video & photo post",
+  YOUTUBE: "Short via Data API v3 · banyak channel",
+};
+
+function statusOf(account: SocialAccountDTO): CardStatus {
   const state = expiryState(account.expiresAt);
   if (state === "EXPIRED") return "DISCONNECTED";
   if (state === "SOON") return "EXPIRING";
   return "CONNECTED";
+}
+
+function accountLabel(account: SocialAccountDTO) {
+  return account.accountName ?? account.platformId ?? account.id;
 }
 
 export function ConnectionsClient({
@@ -78,43 +75,102 @@ export function ConnectionsClient({
   workspace: WorkspaceDTO;
   workspaces: WorkspaceDTO[];
   accounts: SocialAccountDTO[];
-  result?: { connected?: string; platform?: string; error?: string };
+  result?: { connected?: string; platform?: string; account?: string; error?: string };
 }) {
   const router = useRouter();
   const { toast, showToast, dismissToast } = useToast();
-  const [testing, setTesting] = useState<PlatformKey | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [fbPages, setFbPages] = useState<{ id: string; name: string; connected: boolean }[] | null>(null);
+  const [loadingPages, setLoadingPages] = useState(false);
 
   useEffect(() => {
     if (result?.connected) {
-      const label = result.connected.toUpperCase() as PlatformKey;
-      showToast("success", `${PLATFORMS[label]?.label ?? result.connected} berhasil terhubung. Token disimpan terenkripsi.`);
+      const label = (result.connected.toUpperCase() as PlatformKey) in PLATFORMS
+        ? PLATFORMS[result.connected.toUpperCase() as PlatformKey].label
+        : result.connected;
+      showToast(
+        "success",
+        `${label} terhubung${result.account ? ` — ${result.account}` : ""}. Token disimpan terenkripsi.`,
+      );
     } else if (result?.error) {
       showToast("error", result.error);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cukup dijalankan saat hasil callback berubah
   }, [result?.connected, result?.error]);
 
-  const connectedCount = PLATFORM_KEYS.filter((platform) =>
+  const connectedPlatforms = PLATFORM_KEYS.filter((platform) =>
     accounts.some((account) => account.platform === platform),
   ).length;
 
-  function checkConnection(platform: PlatformKey) {
-    const account = accounts.find((item) => item.platform === platform);
-    if (!account) {
-      showToast("error", `${PLATFORMS[platform].label} belum terhubung.`);
-      return;
+  async function testAccount(account: SocialAccountDTO) {
+    setTestingId(account.id);
+    try {
+      const response = await fetch(
+        `/api/workspaces/${workspace.id}/connections/${account.id}`,
+        { method: "POST" },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Validasi token gagal");
+      showToast(
+        "success",
+        `${accountLabel(account)} valid${payload.accountName ? ` — ${payload.accountName}` : ""}.`,
+      );
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Validasi token gagal.");
+    } finally {
+      setTestingId(null);
     }
-    const state = expiryState(account.expiresAt);
-    if (state === "EXPIRED") {
-      showToast("error", `Token ${PLATFORMS[platform].label} kedaluwarsa. Reconnect OAuth diperlukan.`);
-      return;
+  }
+
+  async function removeAccount(account: SocialAccountDTO) {
+    if (!window.confirm(`Hapus akun ${accountLabel(account)} dari workspace ini?`)) return;
+    setDeletingId(account.id);
+    try {
+      const response = await fetch(
+        `/api/workspaces/${workspace.id}/connections/${account.id}`,
+        { method: "DELETE" },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Gagal menghapus akun");
+      showToast("success", `${accountLabel(account)} dihapus dari workspace.`);
+      router.refresh();
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menghapus akun.");
+    } finally {
+      setDeletingId(null);
     }
-    setTesting(platform);
-    setTimeout(() => setTesting(null), 600);
-    showToast(
-      "info",
-      `Token ${PLATFORMS[platform].label} tersimpan (${formatExpiry(account.expiresAt)}). Validasi penuh terjadi saat worker mengunggah.`,
-    );
+  }
+
+  async function loadFacebookPages() {
+    setLoadingPages(true);
+    try {
+      const response = await fetch(`/api/workspaces/${workspace.id}/facebook/pages`);
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Gagal memuat daftar Page");
+      setFbPages(payload.pages ?? []);
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal memuat daftar Page.");
+    } finally {
+      setLoadingPages(false);
+    }
+  }
+
+  async function addFacebookPage(pageId: string) {
+    try {
+      const response = await fetch(`/api/workspaces/${workspace.id}/facebook/pages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pageId }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? "Gagal menambah Page");
+      showToast("success", `Page ${payload.account?.accountName ?? pageId} ditambahkan.`);
+      setFbPages(null);
+      router.refresh();
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menambah Page.");
+    }
   }
 
   return (
@@ -131,7 +187,8 @@ export function ConnectionsClient({
             Koneksi Sosmed OAuth
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
-            Hubungkan akun Instagram, Facebook, TikTok, dan YouTube untuk workspace ini.
+            Satu workspace bisa menampung banyak akun per platform: beberapa channel YouTube, beberapa
+            Facebook Page, Instagram, dan TikTok sekaligus.
           </p>
         </div>
         <span className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 sm:self-auto dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
@@ -156,7 +213,10 @@ export function ConnectionsClient({
             </div>
             <div className="h-px w-full bg-slate-100 sm:h-8 sm:w-px dark:bg-zinc-800" />
             <div className="flex-1">
-              <label htmlFor="workspace-selector" className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
+              <label
+                htmlFor="workspace-selector"
+                className="mb-1 block text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500"
+              >
                 Pilih kantor
               </label>
               <select
@@ -177,8 +237,11 @@ export function ConnectionsClient({
           <div className="flex items-center gap-4">
             <div className="text-right">
               <p className="text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
-                {connectedCount}
-                <span className="text-sm font-semibold text-slate-400 dark:text-zinc-500">/4</span>
+                {accounts.length}
+                <span className="text-sm font-semibold text-slate-400 dark:text-zinc-500">
+                  {" "}
+                  akun · {connectedPlatforms}/4 platform
+                </span>
               </p>
               <p className="text-[10px] font-medium uppercase tracking-wide text-slate-400 dark:text-zinc-500">
                 terhubung
@@ -204,8 +267,8 @@ export function ConnectionsClient({
           <div>
             <p className="text-sm font-semibold">Belum ada akun yang terhubung</p>
             <p className="mt-0.5 text-xs leading-relaxed op-90">
-              Isi kredensial aplikasi di <code className="font-mono">.env</code> lalu tekan Connect OAuth.
-              Access token dan refresh token disimpan terenkripsi AES-256-GCM.
+              Isi kredensial aplikasi di <code className="font-mono">.env</code> lalu tekan Hubungkan Akun
+              Baru. Access token dan refresh token disimpan terenkripsi AES-256-GCM.
             </p>
           </div>
         </div>
@@ -213,96 +276,170 @@ export function ConnectionsClient({
 
       <div className="grid gap-4 md:grid-cols-2">
         {PLATFORM_KEYS.map((platform) => {
-          const account = accounts.find((item) => item.platform === platform);
-          const status = getStatus(account);
-          const meta = STATUS_COPY[status];
-          const busy = testing === platform;
+          const platformAccounts = accounts.filter(
+            (account) => account.platform.toUpperCase() === platform,
+          );
+          const statuses = platformAccounts.map(statusOf);
+          const worst: CardStatus | null = statuses.includes("EXPIRING")
+            ? "EXPIRING"
+            : statuses.includes("CONNECTED")
+              ? "CONNECTED"
+              : statuses.length > 0
+                ? "DISCONNECTED"
+                : null;
 
           return (
             <div key={platform} className={`${CARD} flex flex-col p-5`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className={`flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm ${TILE[platform]}`}>
+                  <span
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-sm ${TILE[platform]}`}
+                  >
                     <PlatformIcon platform={platform} className="h-5 w-5" />
                   </span>
                   <div>
                     <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                       {platform === "YOUTUBE" ? "YouTube Shorts" : PLATFORMS[platform].label}
                     </h3>
-                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500">
-                      {platform === "INSTAGRAM"
-                        ? "Reels & feed foto"
-                        : platform === "FACEBOOK"
-                          ? "Page Reels & feed"
-                          : platform === "TIKTOK"
-                            ? "Video & photo post"
-                            : "Upload Shorts via Data API v3"}
-                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-zinc-500">{HINT[platform]}</p>
                   </div>
                 </div>
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ${meta.className}`}>
-                  {status === "CONNECTED" ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ring-1 ${
+                    worst ? STATUS_COPY[worst].className : STATUS_COPY.DISCONNECTED.className
+                  }`}
+                >
+                  {worst === "CONNECTED" ? (
                     <CheckCircle2 className="h-3 w-3" />
-                  ) : status === "EXPIRING" ? (
+                  ) : worst === "EXPIRING" ? (
                     <ShieldAlert className="h-3 w-3" />
                   ) : (
                     <PlugZap className="h-3 w-3" />
                   )}
-                  {meta.label}
+                  {platformAccounts.length} akun
                 </span>
               </div>
 
-              <dl className="mt-4 space-y-2 rounded-xl border border-slate-100 p-3 text-[11px] dark:border-zinc-800">
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-400 dark:text-zinc-500">Akun</dt>
-                  <dd className="truncate font-semibold text-slate-700 dark:text-zinc-200">
-                    {account?.accountName ?? "Belum terhubung"}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-400 dark:text-zinc-500">Platform ID</dt>
-                  <dd className="truncate font-mono text-[10px] text-slate-500 dark:text-zinc-400">
-                    {account?.platformId ?? "—"}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-slate-400 dark:text-zinc-500">Token berlaku</dt>
-                  <dd
-                    className={`font-semibold ${
-                      status === "EXPIRING"
-                        ? "text-amber-600 dark:text-amber-300"
-                        : status === "DISCONNECTED"
-                          ? "text-slate-400 dark:text-zinc-500"
-                          : "text-slate-700 dark:text-zinc-200"
-                    }`}
-                  >
-                    {account ? formatExpiry(account.expiresAt) : "—"}
-                  </dd>
-                </div>
-              </dl>
+              <div className="mt-4 space-y-2">
+                {platformAccounts.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-400 dark:border-zinc-800 dark:text-zinc-500">
+                    Belum ada akun {PLATFORMS[platform].label}.
+                  </p>
+                ) : (
+                  platformAccounts.map((account) => {
+                    const status = statusOf(account);
+                    const busy = testingId === account.id;
+                    const removing = deletingId === account.id;
+                    return (
+                      <div
+                        key={account.id}
+                        className="rounded-xl border border-slate-200 p-3 dark:border-zinc-800"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-800 dark:text-zinc-100">
+                              {accountLabel(account)}
+                            </p>
+                            <p className="truncate font-mono text-[10px] text-slate-400 dark:text-zinc-500">
+                              {account.platformId ?? "—"}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold ring-1 ${STATUS_COPY[status].className}`}
+                          >
+                            {STATUS_COPY[status].label}
+                          </span>
+                        </div>
 
-              <p className="mt-3 truncate rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] text-slate-400 dark:bg-zinc-950/50 dark:text-zinc-500">
-                {SCOPES[platform]}
-              </p>
+                        <p className="mt-1 text-[10px] text-slate-400 dark:text-zinc-500">
+                          Token berlaku: {formatExpiry(account.expiresAt)}
+                        </p>
 
-              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                        <div className="mt-2 flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => testAccount(account)}
+                            disabled={busy || removing}
+                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <ShieldCheck className="h-3 w-3" />
+                            )}
+                            Test Koneksi
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeAccount(account)}
+                            disabled={busy || removing}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400"
+                          >
+                            {removing ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3 w-3" />
+                            )}
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <a
                   href={`/api/auth/${platform.toLowerCase()}?workspaceId=${workspace.id}`}
                   className={`${BTN_PRIMARY} flex-1`}
                 >
-                  {account ? <RefreshCw className="h-4 w-4" /> : <ExternalLink className="h-4 w-4" />}
-                  {account ? "Reconnect OAuth" : "Connect OAuth"}
+                  <Plus className="h-4 w-4" /> Hubungkan Akun Baru
                 </a>
-                <button
-                  type="button"
-                  onClick={() => checkConnection(platform)}
-                  disabled={busy || !account}
-                  className={`${BTN_SECONDARY} flex-1`}
-                >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-                  Test Koneksi
-                </button>
+                {platform === "FACEBOOK" ? (
+                  <button
+                    type="button"
+                    onClick={loadFacebookPages}
+                    disabled={loadingPages || !accounts.some((item) => item.platform === "FACEBOOK")}
+                    className={`${BTN_SECONDARY} flex-1`}
+                  >
+                    {loadingPages ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ExternalLink className="h-4 w-4" />
+                    )}
+                    Tambah Page Lain
+                  </button>
+                ) : null}
               </div>
+
+              {platform === "FACEBOOK" && fbPages ? (
+                <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400 dark:text-zinc-500">
+                    Page yang terdeteksi
+                  </p>
+                  <div className="mt-2 space-y-1">
+                    {fbPages.length === 0 ? (
+                      <p className="text-[11px] text-slate-400">Provider tidak mengembalikan Page.</p>
+                    ) : (
+                      fbPages.map((page) => (
+                        <button
+                          key={page.id}
+                          type="button"
+                          disabled={page.connected}
+                          onClick={() => addFacebookPage(page.id)}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        >
+                          <span className="truncate">{page.name}</span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {page.connected ? "sudah ada" : "tambahkan"}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -317,7 +454,8 @@ export function ConnectionsClient({
             <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">Token selalu terenkripsi</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
               Access token dan refresh token disimpan dengan AES-256-GCM. Token hanya didekripsi saat worker
-              mempublikasikan konten. Refresh otomatis dijalankan sebelum masa berlaku habis.
+              mempublikasikan konten. Menghubungkan akun yang sama dua kali memperbarui token, bukan
+              menggandakan baris.
             </p>
           </div>
         </div>

@@ -37,6 +37,7 @@ export async function GET(
         ? publicMediaUrl(request, post.mediaFileName)
         : null,
       platforms: parsePlatforms(post.platforms),
+      targetAccountIds: JSON.parse(post.targetAccountIds) as string[],
       status: post.status,
       platformLogs: parseLogs(post.platformLogs),
       scheduledAt: post.scheduledAt.toISOString(),

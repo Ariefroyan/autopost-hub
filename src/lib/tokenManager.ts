@@ -48,7 +48,10 @@ async function refreshInstagram(accessToken: string): Promise<Refreshed> {
   };
 }
 
-async function refreshFacebook(refreshToken: string | null): Promise<Refreshed> {
+async function refreshFacebook(
+  refreshToken: string | null,
+  pageId: string | null,
+): Promise<Refreshed> {
   if (!refreshToken) {
     throw new ApiError(401, "Refresh token Facebook tidak tersedia. Reconnect OAuth diperlukan.");
   }
@@ -64,7 +67,8 @@ async function refreshFacebook(refreshToken: string | null): Promise<Refreshed> 
     | { data?: { id: string; access_token?: string }[]; error?: { message?: string } }
     | null;
 
-  const pageToken = body?.data?.[0]?.access_token;
+  const page = body?.data?.find((entry) => entry.id === pageId) ?? body?.data?.[0];
+  const pageToken = page?.access_token;
   if (!pages.ok || !pageToken) {
     throw new ApiError(
       401,
@@ -139,7 +143,7 @@ async function refresh(platform: PlatformKey, account: SocialAccount): Promise<R
     case "INSTAGRAM":
       return refreshInstagram(accessToken);
     case "FACEBOOK":
-      return refreshFacebook(refreshToken);
+      return refreshFacebook(refreshToken, account.platformId);
     case "TIKTOK":
       return refreshTiktok(refreshToken);
     case "YOUTUBE":

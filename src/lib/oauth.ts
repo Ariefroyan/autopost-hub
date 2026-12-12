@@ -225,7 +225,55 @@ async function exchangeInstagram(code: string, uri: string): Promise<OAuthAccoun
   };
 }
 
-async function exchangeFacebook(code: string, uri: string): Promise<OAuthAccountResult> {
+type FacebookPage = { id: string; name?: string; access_token?: string };
+
+/** Pilih Page: permintaan eksplisit > FACEBOOK_PAGE_ID > Page pertama. */
+function pickFacebookPage(
+  pages: FacebookPage[],
+  requestedPageId: string | null,
+): FacebookPage | undefined {
+  const preferred = requestedPageId ?? process.env.FACEBOOK_PAGE_ID?.trim() ?? null;
+  if (!preferred) return pages[0];
+  return pages.find((page) => page.id === preferred);
+}
+
+async function fetchFacebookPages(userToken: string): Promise<FacebookPage[]> {
+  const body = await requestJson<{ data?: FacebookPage[] }>(
+    `https://graph.facebook.com/v23.0/me/accounts?${new URLSearchParams({
+      fields: "id,name,access_token",
+      access_token: userToken,
+    })}`,
+  );
+  return body.data ?? [];
+}
+
+/** Daftar Page yang bisa dikelola oleh token user yang tersimpan. */
+export async function listFacebookPages(userToken: string) {
+  const pages = await fetchFacebookPages(userToken);
+  return pages.map((page) => ({ id: page.id, name: page.name ?? page.id }));
+}
+
+/** Token Page untuk pageId tertentu dari long-lived user token. */
+export async function exchangeFacebookPage(userToken: string, pageId: string): Promise<OAuthAccountResult> {
+  const pages = await fetchFacebookPages(userToken);
+  const page = pickFacebookPage(pages, pageId);
+  if (!page || page.id !== pageId || !page.access_token) {
+    throw new ApiError(400, `Facebook Page ${pageId} tidak ada di akun Facebook yang terhubung.`);
+  }
+  return {
+    accessToken: page.access_token,
+    refreshToken: userToken,
+    expiresAt: null,
+    accountName: page.name ?? null,
+    platformId: page.id,
+  };
+}
+
+async function exchangeFacebook(
+  code: string,
+  uri: string,
+  pageId: string | null,
+): Promise<OAuthAccountResult> {
   const { provider, clientId, clientSecret } = credentials("FACEBOOK");
   if (!clientId || !clientSecret) throw new ApiError(500, `${provider.idEnv} belum diset`);
 
@@ -256,20 +304,15 @@ async function exchangeFacebook(code: string, uri: string): Promise<OAuthAccount
     })}`,
   );
 
-  const configuredPageId = process.env.FACEBOOK_PAGE_ID?.trim();
-  const page = (pages.data ?? []).find(
-    (entry) => configuredPageId && entry.id === configuredPageId,
-  ) ?? pages.data?.[0];
+  const preferred = pageId ?? process.env.FACEBOOK_PAGE_ID?.trim() ?? null;
+  const page = pickFacebookPage(pages.data ?? [], preferred);
+  const available = (pages.data ?? []).map((entry) => entry.name ?? entry.id).join(", ");
   if (!page?.access_token) {
     throw new ApiError(
       400,
-      "Tidak ada Facebook Page yang bisa dikelola. Pastikan akun punya Page dan izin pages_show_list disetujui.",
-    );
-  }
-  if (configuredPageId && page.id !== configuredPageId) {
-    throw new ApiError(
-      400,
-      `Facebook Page ${configuredPageId} tidak ditemukan di akun yang terhubung. Periksa FACEBOOK_PAGE_ID di .env.`,
+      preferred
+        ? `Facebook Page ${preferred} tidak ditemukan di akun yang terhubung. Page tersedia: ${available || "tidak ada"}.`
+        : "Tidak ada Facebook Page yang bisa dikelola. Pastikan akun punya Page dan izin pages_show_list disetujui.",
     );
   }
 
@@ -346,12 +389,13 @@ export async function exchangeCode(
   platform: PlatformKey,
   code: string,
   uri: string,
+  pageId: string | null = null,
 ): Promise<OAuthAccountResult> {
   switch (platform) {
     case "INSTAGRAM":
       return exchangeInstagram(code, uri);
     case "FACEBOOK":
-      return exchangeFacebook(code, uri);
+      return exchangeFacebook(code, uri, pageId);
     case "TIKTOK":
       return exchangeTiktok(code, uri);
     case "YOUTUBE":
@@ -367,6 +411,9 @@ export async function saveAccount(
   platform: PlatformKey,
   result: OAuthAccountResult,
 ) {
+  if (!result.platformId) {
+    throw new ApiError(502, "Provider tidak mengembalikan id akun. Coba hubungkan ulang.");
+  }
   const encryptedRefresh = result.refreshToken ? encryptToken(result.refreshToken) : null;
 
   // Saat reconnect, provider (mis. Google) bisa tidak mengirim refresh token baru.
@@ -380,8 +427,16 @@ export async function saveAccount(
     expiresAt: result.expiresAt,
   };
 
+  // Upsert per (workspace, platform, platformId): akun lain di platform yang sama
+  // tidak tertimpa saat menambah Page/channel kedua.
   return prisma.socialAccount.upsert({
-    where: { workspaceId_platform: { workspaceId, platform } },
+    where: {
+      workspaceId_platform_platformId: {
+        workspaceId,
+        platform,
+        platformId: result.platformId,
+      },
+    },
     update: data,
     create: { workspaceId, platform, ...data, refreshToken: encryptedRefresh },
   });

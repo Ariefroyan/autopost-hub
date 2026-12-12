@@ -10,7 +10,7 @@ export default async function ConnectionsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ connected?: string; platform?: string; error?: string }>;
+  searchParams: Promise<{ connected?: string; platform?: string; account?: string; error?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;

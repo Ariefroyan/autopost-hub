@@ -4,22 +4,18 @@ import cron from "node-cron";
 import type { ScheduledPost, SocialAccount } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getValidAccessToken } from "@/lib/tokenManager";
-import {
-  parseLogs,
-  parsePlatforms,
-  type PlatformKey,
-  type PlatformLog,
-} from "@/lib/platforms";
+import { parseLogs, parsePlatforms, type PlatformKey, type PlatformLog } from "@/lib/platforms";
 import { UPLOADERS } from "@/lib/platforms/registry";
 import { UPLOAD_DIR, absoluteMediaUrl, deleteUpload, mimeForFile } from "@/lib/uploads";
 import { computeStatus, shouldDeleteMedia } from "@/lib/workerRules";
 
-type Outcome = {
-  platform: PlatformKey;
-  status: "SUCCESS" | "FAILED";
-  message: string;
-  externalId?: string;
-  at: string;
+type Outcome = PlatformLog & { status: "SUCCESS" | "FAILED" };
+
+type Target = {
+  platform: PlatformKey | "UNKNOWN";
+  account: SocialAccount | null;
+  accountId: string | null;
+  accountName: string | null;
 };
 
 const globalForCron = globalThis as typeof globalThis & {
@@ -28,26 +24,89 @@ const globalForCron = globalThis as typeof globalThis & {
 };
 
 /** Provider yang menarik media sendiri lewat URL publik. YouTube upload dari disk. */
-const NEEDS_PUBLIC_URL = new Set<PlatformKey>(["INSTAGRAM", "FACEBOOK", "TIKTOK"]);
+const NEEDS_PUBLIC_URL = new Set(["INSTAGRAM", "FACEBOOK", "TIKTOK"]);
 
-async function uploadToPlatform(
-  post: ScheduledPost,
-  platform: PlatformKey,
-  accounts: Map<string, SocialAccount>,
-): Promise<Outcome> {
+function parseAccountIds(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((v) => String(v).trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function label(account: SocialAccount) {
+  return account.accountName ?? account.platformId ?? account.platform;
+}
+
+/**
+ * Target eksekusi sebuah post:
+ * - targetAccountIds terisi → akun-akun itu (akun yang sudah dihapus dilaporkan gagal);
+ * - kosong → semua akun workspace pada platform ringkasan post (perilaku lama);
+ * - tidak ada akun sama sekali → satu target tanpa akun per platform agar log
+ *   tetap menjelaskan sebabnya.
+ */
+export async function resolveTargets(post: ScheduledPost): Promise<Target[]> {
+  const ids = parseAccountIds(post.targetAccountIds);
+
+  if (ids.length > 0) {
+    const rows = await prisma.socialAccount.findMany({
+      where: { workspaceId: post.workspaceId, id: { in: ids } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.map((id) => {
+      const account = byId.get(id) ?? null;
+      return {
+        platform: account ? (account.platform.toUpperCase() as PlatformKey) : "UNKNOWN",
+        account,
+        accountId: id,
+        accountName: account ? label(account) : null,
+      };
+    });
+  }
+
+  const platforms = parsePlatforms(post.platforms);
+  const rows = await prisma.socialAccount.findMany({
+    where: { workspaceId: post.workspaceId, platform: { in: platforms } },
+  });
+  if (rows.length === 0) {
+    return platforms.map((platform) => ({
+      platform,
+      account: null,
+      accountId: null,
+      accountName: null,
+    }));
+  }
+  return rows.map((account) => ({
+    platform: account.platform.toUpperCase() as PlatformKey,
+    account,
+    accountId: account.id,
+    accountName: label(account),
+  }));
+}
+
+async function uploadToTarget(post: ScheduledPost, target: Target): Promise<Outcome> {
   const at = () => new Date().toISOString();
-  const account = accounts.get(platform);
+  const base = {
+    accountId: target.accountId,
+    accountName: target.accountName,
+    platform: target.platform,
+    at: at(),
+  };
+  const { account } = target;
 
   if (!account) {
     return {
-      platform,
+      ...base,
       status: "FAILED",
-      message: "Akun platform belum terhubung di workspace ini",
-      at: at(),
+      message: target.accountId
+        ? "Akun target sudah dihapus dari workspace. Pilih akun lain di Compose."
+        : "Akun platform belum terhubung di workspace ini",
     };
   }
 
   try {
+    const platform = target.platform as PlatformKey;
     const filePath = path.join(UPLOAD_DIR, post.mediaFileName);
     const fileInfo = await stat(filePath);
     const accessToken = await getValidAccessToken(account);
@@ -68,19 +127,12 @@ async function uploadToPlatform(
       fileSize: fileInfo.size,
     });
 
-    return {
-      platform,
-      status: "SUCCESS",
-      message: result.message,
-      externalId: result.externalId,
-      at: at(),
-    };
+    return { ...base, status: "SUCCESS", message: result.message, externalId: result.externalId };
   } catch (error) {
     return {
-      platform,
+      ...base,
       status: "FAILED",
       message: error instanceof Error ? error.message : "Upload gagal tanpa detail",
-      at: at(),
     };
   }
 }
@@ -92,37 +144,49 @@ async function deleteMediaIfUnreferenced(post: ScheduledPost) {
   await deleteUpload(post.mediaFileName);
 }
 
+/** Kunci log: satu entri per akun; log lama tanpa accountId memakai platform. */
+function logKey(log: PlatformLog) {
+  return log.accountId ?? `platform:${log.platform.toUpperCase()}`;
+}
+
 export async function executePost(post: ScheduledPost): Promise<string> {
-  const targets = parsePlatforms(post.platforms);
-  const accountRows = await prisma.socialAccount.findMany({
-    where: { workspaceId: post.workspaceId },
+  const targets = await resolveTargets(post);
+  // Semua akun target dieksekusi paralel; satu gagal tidak membatalkan yang lain.
+  const settled = await Promise.allSettled(targets.map((target) => uploadToTarget(post, target)));
+
+  const outcomes: Outcome[] = settled.map((entry, index) => {
+    if (entry.status === "fulfilled") return entry.value;
+    const target = targets[index];
+    return {
+      accountId: target.accountId,
+      accountName: target.accountName,
+      platform: target.platform,
+      status: "FAILED",
+      message: entry.reason instanceof Error ? entry.reason.message : String(entry.reason),
+      at: new Date().toISOString(),
+    };
   });
-  const accounts = new Map(accountRows.map((account) => [account.platform.toUpperCase(), account]));
-
-  // Semua platform target dieksekusi paralel; satu gagal tidak membatalkan yang lain.
-  const settled = await Promise.allSettled(
-    targets.map((platform) => uploadToPlatform(post, platform, accounts)),
-  );
-
-  const outcomes: Outcome[] = settled.map((entry, index) =>
-    entry.status === "fulfilled"
-      ? entry.value
-      : {
-          platform: targets[index],
-          status: "FAILED",
-          message: String(entry.reason),
-          at: new Date().toISOString(),
-        },
-  );
 
   const status = computeStatus(outcomes);
-  const untouched: PlatformLog[] = parseLogs(post.platformLogs).filter(
-    (log) => !targets.includes(log.platform as PlatformKey),
-  );
+  const touched = new Set(outcomes.map(logKey));
+  const untouched = parseLogs(post.platformLogs).filter((log) => !touched.has(logKey(log)));
+
+  // Ringkasan platform dilepas dari akun yang sudah dihapus (platform UNKNOWN).
+  const summary = [
+    ...new Set(
+      outcomes
+        .map((outcome) => String(outcome.platform).toUpperCase())
+        .filter((platform) => platform !== "UNKNOWN"),
+    ),
+  ];
 
   await prisma.scheduledPost.update({
     where: { id: post.id },
-    data: { status, platformLogs: JSON.stringify([...untouched, ...outcomes]) },
+    data: {
+      status,
+      platforms: summary.length > 0 ? summary.join(",") : post.platforms,
+      platformLogs: JSON.stringify([...untouched, ...outcomes]),
+    },
   });
 
   if (shouldDeleteMedia(outcomes)) {

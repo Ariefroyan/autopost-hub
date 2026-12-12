@@ -12,6 +12,8 @@ type PlatformName = (typeof PLATFORM_VALUES)[number];
 export type OAuthState = {
   workspaceId: string;
   platform: PlatformName;
+  /** Opsional: Page Facebook yang dipilih saat memulai OAuth. */
+  pageId?: string;
   nonce: string;
   exp: number;
 };
@@ -30,10 +32,15 @@ function sign(body: string) {
   return crypto.createHmac("sha256", stateKey()).update(body).digest("base64url");
 }
 
-export function createState(workspaceId: string, platform: PlatformName): string {
+export function createState(
+  workspaceId: string,
+  platform: PlatformName,
+  pageId?: string | null,
+): string {
   const payload: OAuthState = {
     workspaceId,
     platform,
+    ...(pageId ? { pageId } : {}),
     nonce: crypto.randomBytes(9).toString("base64url"),
     exp: Date.now() + STATE_TTL_MS,
   };

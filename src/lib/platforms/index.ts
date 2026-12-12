@@ -48,6 +48,9 @@ export type PlatformLog = {
   message?: string;
   externalId?: string;
   at?: string;
+  /** Akun target (bisa lebih dari satu akun per platform). */
+  accountId?: string | null;
+  accountName?: string | null;
 };
 
 export function parseLogs(raw: string | null): PlatformLog[] {

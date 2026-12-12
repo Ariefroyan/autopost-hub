@@ -14,6 +14,7 @@ export type PostDTO = {
   mediaType: "VIDEO" | "IMAGE" | string;
   mediaFileName: string;
   platforms: string;
+  targetAccountIds: string;
   scheduledAt: string;
   status: string;
   platformLogs: string | null;

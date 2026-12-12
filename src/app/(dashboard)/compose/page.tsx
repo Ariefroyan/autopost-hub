@@ -27,6 +27,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { PLATFORM_KEYS, PLATFORMS, type PlatformKey } from "@/lib/platforms";
+import type { SocialAccountDTO } from "@/lib/types";
 
 type MediaSource = {
   url: string;
@@ -37,7 +38,6 @@ type MediaSource = {
   file?: File;
 };
 
-type PlatformSelection = Record<PlatformKey, boolean>;
 
 const PRESETS: MediaSource[] = [
   { url: "/api/uploads/demo-reels.mp4", type: "VIDEO", name: "demo-reels.mp4" },
@@ -74,12 +74,8 @@ export default function ComposePage() {
   const [media, setMedia] = useState<MediaSource | null>(null);
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
-  const [selection, setSelection] = useState<PlatformSelection>({
-    INSTAGRAM: true,
-    FACEBOOK: true,
-    TIKTOK: true,
-    YOUTUBE: true,
-  });
+  const [accounts, setAccounts] = useState<SocialAccountDTO[]>([]);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
   const [mode, setMode] = useState<"now" | "schedule">("now");
   const [scheduledAt, setScheduledAt] = useState(() => toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [dragging, setDragging] = useState(false);
@@ -92,6 +88,36 @@ export default function ComposePage() {
     };
   }, []);
 
+  // Akun terhubung milik workspace terpilih — sumber pemilih target.
+  useEffect(() => {
+    if (!workspaceId) {
+      setAccounts([]);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/workspaces/${workspaceId}/accounts`)
+      .then((response) => (response.ok ? response.json() : { accounts: [] }))
+      .then((payload: { accounts?: SocialAccountDTO[] }) => {
+        if (alive) setAccounts(payload.accounts ?? []);
+      })
+      .catch(() => {
+        if (alive) setAccounts([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId]);
+
+  // Default: semua akun terpilih, kecuali YouTube saat medianya gambar.
+  useEffect(() => {
+    const isImageMedia = media?.type === "IMAGE";
+    setSelectedAccountIds(
+      accounts
+        .filter((account) => !(isImageMedia && account.platform.toUpperCase() === "YOUTUBE"))
+        .map((account) => account.id),
+    );
+  }, [accounts, media?.type]);
+
   function selectMedia(next: MediaSource) {
     if (blobRef.current) {
       URL.revokeObjectURL(blobRef.current);
@@ -99,10 +125,6 @@ export default function ComposePage() {
     }
     if (next.isBlob && next.url.startsWith("blob:")) blobRef.current = next.url;
     setMedia(next);
-    // YouTube Shorts hanya menerima video; matikan otomatis untuk gambar.
-    if (next.type === "IMAGE") {
-      setSelection((current) => ({ ...current, YOUTUBE: false }));
-    }
   }
 
   function handleFile(file: File | undefined | null) {
@@ -127,7 +149,10 @@ export default function ComposePage() {
     });
   }
 
-  const selectedPlatforms = PLATFORM_KEYS.filter((platform) => selection[platform]);
+  const selectedAccounts = accounts.filter((account) => selectedAccountIds.includes(account.id));
+  const selectedPlatforms = PLATFORM_KEYS.filter((platform) =>
+    selectedAccounts.some((account) => account.platform.toUpperCase() === platform),
+  );
   const isImage = media?.type === "IMAGE";
   const activeWorkspace = workspaces.find((workspace) => workspace.id === workspaceId) ?? selectedWorkspace;
   const handle = useMemo(() => {
@@ -147,7 +172,7 @@ export default function ComposePage() {
     setMedia(null);
     setTitle("");
     setCaption("");
-    setSelection({ INSTAGRAM: true, FACEBOOK: true, TIKTOK: true, YOUTUBE: true });
+    setSelectedAccountIds(accounts.map((account) => account.id));
     setMode("now");
   }
 
@@ -159,7 +184,10 @@ export default function ComposePage() {
     if (!media) return showToast("error", "Upload media atau pilih preset terlebih dahulu.");
     if (title.trim().length < 3) return showToast("error", "Judul minimal 3 karakter.");
     if (!caption.trim()) return showToast("error", "Caption / hashtag wajib diisi.");
-    if (selectedPlatforms.length === 0) return showToast("error", "Pilih minimal satu platform target.");
+    if (accounts.length === 0) {
+      return showToast("error", "Belum ada akun terhubung. Hubungkan akun dulu di halaman Koneksi.");
+    }
+    if (selectedAccounts.length === 0) return showToast("error", "Pilih minimal satu akun target.");
     if (isImage && selectedPlatforms.includes("YOUTUBE")) {
       return showToast("error", "YouTube Shorts hanya menerima video, bukan gambar.");
     }
@@ -185,7 +213,7 @@ export default function ComposePage() {
       form.append("workspaceId", workspaceId);
       form.append("title", title.trim());
       form.append("caption", caption.trim());
-      form.append("platforms", JSON.stringify(selectedPlatforms));
+      form.append("targetAccountIds", JSON.stringify(selectedAccountIds));
       if (mode === "schedule") {
         form.append("scheduledAt", new Date(scheduledAt).toISOString());
       }
@@ -400,59 +428,140 @@ export default function ComposePage() {
             </div>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-600 dark:text-zinc-300">Platform tujuan</p>
-              <div className="grid grid-cols-2 gap-2">
-                {PLATFORM_KEYS.map((platform) => {
-                  const active = selection[platform];
-                  const disabled = platform === "YOUTUBE" && isImage;
-                  return (
-                    <button
-                      key={platform}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={disabled}
-                      onClick={() => setSelection((current) => ({ ...current, [platform]: !current[platform] }))}
-                      className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-left transition ${
-                        disabled
-                          ? "cursor-not-allowed opacity-40 dark:opacity-40"
-                          : active
-                            ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:ring-indigo-500/20"
-                            : "border-slate-200 bg-white hover:border-slate-300 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:border-zinc-600"
-                      }`}
-                    >
-                      <PlatformIcon
-                        platform={platform}
-                        className={`h-4 w-4 ${
-                          platform === "INSTAGRAM"
-                            ? "text-rose-500"
-                            : platform === "FACEBOOK"
-                              ? "text-blue-500"
-                              : platform === "YOUTUBE"
-                                ? "text-red-500"
-                                : "text-zinc-800 dark:text-zinc-100"
-                        }`}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-zinc-200">
-                          {PLATFORMS[platform].label}
-                        </span>
-                        <span className="block text-[9px] text-slate-400 dark:text-zinc-500">
-                          {platform === "INSTAGRAM" ? "Reels" : platform === "FACEBOOK" ? "Reels & Feed" : platform === "TIKTOK" ? "Video" : "Shorts"}
-                        </span>
-                      </span>
-                      <span
-                        className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                          active
-                            ? "border-indigo-500 bg-indigo-500 text-white"
-                            : "border-slate-300 dark:border-zinc-600"
-                        }`}
-                      >
-                        {active ? <Check className="h-2.5 w-2.5" /> : null}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="mb-1.5 flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Akun tujuan</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedAccountIds(
+                      selectedAccountIds.length === accounts.length
+                        ? []
+                        : accounts
+                            .filter((account) => !(isImage && account.platform.toUpperCase() === "YOUTUBE"))
+                            .map((account) => account.id),
+                    )
+                  }
+                  className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-300"
+                >
+                  {selectedAccountIds.length === accounts.length ? "Batal pilih semua" : "Pilih Semua"}
+                </button>
               </div>
+
+              {accounts.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-400 dark:border-zinc-800 dark:text-zinc-500">
+                  Belum ada akun terhubung di workspace ini. Buka{" "}
+                  <Link
+                    href={`/workspaces/${workspaceId}/connections`}
+                    className="font-semibold text-indigo-600 dark:text-indigo-300"
+                  >
+                    halaman Koneksi
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {PLATFORM_KEYS.map((platform) => {
+                    const platformAccounts = accounts.filter(
+                      (account) => account.platform.toUpperCase() === platform,
+                    );
+                    if (platformAccounts.length === 0) return null;
+                    const disabled = platform === "YOUTUBE" && isImage;
+                    const allSelected = platformAccounts.every((account) =>
+                      selectedAccountIds.includes(account.id),
+                    );
+                    return (
+                      <div key={platform}>
+                        <div className="mb-1 flex items-center gap-1.5">
+                          <PlatformIcon
+                            platform={platform}
+                            className={`h-3 w-3 ${
+                              platform === "INSTAGRAM"
+                                ? "text-rose-500"
+                                : platform === "FACEBOOK"
+                                  ? "text-blue-500"
+                                  : platform === "YOUTUBE"
+                                    ? "text-red-500"
+                                    : "text-zinc-700 dark:text-zinc-200"
+                            }`}
+                          />
+                          <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500 dark:text-zinc-400">
+                            {PLATFORMS[platform].label}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() =>
+                              setSelectedAccountIds((current) =>
+                                allSelected
+                                  ? current.filter((id) => !platformAccounts.some((a) => a.id === id))
+                                  : [
+                                      ...current,
+                                      ...platformAccounts
+                                        .map((a) => a.id)
+                                        .filter((id) => !current.includes(id)),
+                                    ],
+                              )
+                            }
+                            className="ml-auto text-[9px] font-semibold text-indigo-600 hover:underline disabled:opacity-40 dark:text-indigo-300"
+                          >
+                            {allSelected ? "lepas semua" : "pilih semua"}
+                          </button>
+                        </div>
+                        <div className="grid gap-1.5 sm:grid-cols-2">
+                          {platformAccounts.map((account) => {
+                            const active = selectedAccountIds.includes(account.id);
+                            return (
+                              <button
+                                key={account.id}
+                                type="button"
+                                aria-pressed={active}
+                                disabled={disabled}
+                                onClick={() =>
+                                  setSelectedAccountIds((current) =>
+                                    current.includes(account.id)
+                                      ? current.filter((id) => id !== account.id)
+                                      : [...current, account.id],
+                                  )
+                                }
+                                className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition ${
+                                  disabled
+                                    ? "cursor-not-allowed opacity-40"
+                                    : active
+                                      ? "border-indigo-300 bg-indigo-50 ring-1 ring-indigo-200 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:ring-indigo-500/20"
+                                      : "border-slate-200 bg-white hover:border-slate-300 dark:border-zinc-700 dark:bg-zinc-950 dark:hover:border-zinc-600"
+                                }`}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[11px] font-semibold text-slate-700 dark:text-zinc-200">
+                                    {account.accountName ?? account.platformId ?? account.id}
+                                  </span>
+                                  <span className="block truncate font-mono text-[9px] text-slate-400 dark:text-zinc-500">
+                                    {account.platformId ?? "—"}
+                                  </span>
+                                </span>
+                                <span
+                                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                    active
+                                      ? "border-indigo-500 bg-indigo-500 text-white"
+                                      : "border-slate-300 dark:border-zinc-600"
+                                  }`}
+                                >
+                                  {active ? <Check className="h-2.5 w-2.5" /> : null}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {isImage ? (
+                    <p className="text-[10px] text-amber-600 dark:text-amber-300">
+                      YouTube Shorts hanya menerima video — akun YouTube dimatikan untuk media gambar.
+                    </p>
+                  ) : null}
+                </div>
+              )}
             </div>
 
             <div>
@@ -531,18 +640,23 @@ export default function ComposePage() {
           <div className="mt-4 rounded-xl bg-slate-50 p-3 dark:bg-zinc-950/50">
             <p className="text-[10px] font-semibold text-slate-500 dark:text-zinc-400">Target terpilih</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {selectedPlatforms.length > 0 ? (
-                selectedPlatforms.map((platform) => (
-                  <span
-                    key={platform}
-                    className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700"
-                  >
-                    <PlatformIcon platform={platform} className="h-2.5 w-2.5" />
-                    {PLATFORMS[platform].short}
-                  </span>
-                ))
+              {selectedAccounts.length > 0 ? (
+                selectedAccounts.map((account) => {
+                  const platform = account.platform.toUpperCase() as PlatformKey;
+                  return (
+                    <span
+                      key={account.id}
+                      className="inline-flex max-w-full items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700"
+                    >
+                      <PlatformIcon platform={platform} className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">
+                        {PLATFORMS[platform].short} · {account.accountName ?? account.platformId ?? account.id}
+                      </span>
+                    </span>
+                  );
+                })
               ) : (
-                <span className="text-[10px] text-red-500">Belum ada platform dipilih</span>
+                <span className="text-[10px] text-red-500">Belum ada akun dipilih</span>
               )}
             </div>
           </div>

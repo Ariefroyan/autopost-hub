@@ -18,6 +18,7 @@ const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
 const prisma = new PrismaClient();
 
 let passed = 0;
+let createdWorkspaceId = null;
 const failures = [];
 
 function check(name, condition, detail = "") {
@@ -142,6 +143,7 @@ function publishForm({ platforms, title, scheduledAt, media, mime }) {
     body: JSON.stringify({ name: `Smoke ${Date.now()}`, description: "sementara" }),
   });
   const workspace = (await json(created)).workspace;
+  createdWorkspaceId = workspace?.id ?? null;
   check("buat workspace 201", created.status === 201 && Boolean(workspace?.id), String(created.status));
   check("token format upl_", typeof workspace.apiToken === "string" && workspace.apiToken.startsWith("upl_"));
 
@@ -341,6 +343,10 @@ function publishForm({ platforms, title, scheduledAt, media, mime }) {
   process.exit(failures.length === 0 ? 0 : 1);
 })().catch(async (error) => {
   console.error("\nSmoke test error:", error);
+  if (createdWorkspaceId) {
+    await prisma.scheduledPost.deleteMany({ where: { workspaceId: createdWorkspaceId } }).catch(() => {});
+    await prisma.workspace.delete({ where: { id: createdWorkspaceId } }).catch(() => {});
+  }
   await prisma.$disconnect();
   process.exit(1);
 });
