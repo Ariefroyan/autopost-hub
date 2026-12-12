@@ -27,7 +27,7 @@ const PROVIDERS: Record<PlatformKey, Provider> = {
   FACEBOOK: {
     idEnv: "FACEBOOK_APP_ID",
     secretEnv: "FACEBOOK_APP_SECRET",
-    scope: "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_videos",
+    scope: "pages_show_list,pages_read_engagement,pages_manage_posts,publish_video",
     authorizeUrl: "https://www.facebook.com/v23.0/dialog/oauth",
   },
   TIKTOK: {
