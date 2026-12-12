@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Deploy
+        env:
+          # VM hanya 2 GB RAM; heap default Node (~1 GB) OOM saat type-check.
+          NODE_OPTIONS: --max-old-space-size=2560
         run: |
           set -euo pipefail
           cd /opt/autopost-hub
