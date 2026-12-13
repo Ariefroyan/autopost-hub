@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { BTN_PRIMARY, INPUT, useToast, Toast } from "@/components/ui";
 
 export default function LoginClient() {
   const router = useRouter();
   const { toast, showToast, dismissToast } = useToast();
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -50,15 +51,26 @@ export default function LoginClient() {
         <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-zinc-300">
           Password admin
         </label>
-        <input
-          id="login-password"
-          type="password"
-          autoFocus
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className={INPUT}
-          placeholder="••••••••"
-        />
+        <div className="relative">
+          <input
+            id="login-password"
+            type={showPassword ? "text" : "password"}
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={`${INPUT} pr-11`}
+            placeholder="••••••••"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((value) => !value)}
+            aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
+            aria-pressed={showPassword}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300"
+          >
+            {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
 
         <button type="submit" disabled={submitting} className={`${BTN_PRIMARY} mt-4 w-full`}>
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
