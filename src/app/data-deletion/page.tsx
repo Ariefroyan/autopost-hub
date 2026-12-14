@@ -28,9 +28,59 @@ export default function DataDeletionPage() {
           </h2>
           <p className="mt-2">
             AutoPost Hub menyimpan dua hal tentang akunmu: (1) token OAuth terenkripsi, dan (2) nama
-            serta ID akun/halaman/channel untuk ditampilkan di halaman Koneksi. Begitu akses dicabut,
-            token tidak bisa dipakai lagi dan kami menghapus baris akun tersebut dari basis data.
+            serta ID akun/halaman/channel untuk ditampilkan di halaman Koneksi. Setelah akses
+            dicabut di sisi platform, token tidak dapat dipakai lagi. Baris akun tetap tampil di
+            halaman Koneksi sampai kamu menghapusnya lewat <em>Opsi 1</em> (tombol{" "}
+            <span className="font-medium">Hapus Akun</span>), karena aplikasi tidak menerima
+            pemberitahuan otomatis saat akses dicabut di platform.
           </p>
+          <table className="mt-4 w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-left dark:border-zinc-800">
+                <th className="py-1.5 pr-3 font-semibold">Platform</th>
+                <th className="py-1.5 pr-3 font-semibold">Data yang disimpan</th>
+                <th className="py-1.5 font-semibold">Halaman pencabutan resmi</th>
+              </tr>
+            </thead>
+            <tbody className="align-top">
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">Facebook Page</td>
+                <td className="py-1.5 pr-3">Page ID, nama Page, token Page</td>
+                <td className="py-1.5">
+                  <a className="text-indigo-600 underline dark:text-indigo-400" href="https://www.facebook.com/settings?tab=applications">
+                    facebook.com/settings?tab=applications
+                  </a>
+                </td>
+              </tr>
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">Instagram</td>
+                <td className="py-1.5 pr-3">IG user ID, username, token</td>
+                <td className="py-1.5">
+                  <a className="text-indigo-600 underline dark:text-indigo-400" href="https://www.instagram.com/accounts/manage_access/">
+                    instagram.com/accounts/manage_access
+                  </a>
+                </td>
+              </tr>
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">TikTok</td>
+                <td className="py-1.5 pr-3">open_id, username, token akses &amp; refresh</td>
+                <td className="py-1.5">
+                  <a className="text-indigo-600 underline dark:text-indigo-400" href="https://www.tiktok.com/setting/manage-app-permissions">
+                    tiktok.com/setting/manage-app-permissions
+                  </a>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-3">YouTube (Google)</td>
+                <td className="py-1.5 pr-3">channel ID, judul channel, token OAuth</td>
+                <td className="py-1.5">
+                  <a className="text-indigo-600 underline dark:text-indigo-400" href="https://myaccount.google.com/permissions">
+                    myaccount.google.com/permissions
+                  </a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </section>
 
         <section>
@@ -57,7 +107,10 @@ export default function DataDeletionPage() {
             </li>
             <li>Cari aplikasi <span className="font-medium">KANOTR AI</span>, lalu klik Remove.</li>
             <li>
-              Opsional: hapus juga di Instagram → <span className="font-medium">Apps and websites</span>{" "}
+              Opsional: hapus juga di Instagram →{" "}
+              <a href="https://www.instagram.com/accounts/manage_access/" className="font-medium text-indigo-600 underline dark:text-indigo-400">
+                instagram.com/accounts/manage_access
+              </a>{" "}
               → <span className="font-medium">Apps and websites you use</span>.
             </li>
           </ol>
@@ -68,7 +121,13 @@ export default function DataDeletionPage() {
             Opsi 3 — Cabut dari Google / YouTube
           </h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-            <li>Buka https://myaccount.google.com/permissions.</li>
+            <li>
+              Buka{" "}
+              <a href="https://myaccount.google.com/permissions" className="font-medium text-indigo-600 underline dark:text-indigo-400">
+                myaccount.google.com/permissions
+              </a>
+              .
+            </li>
             <li>
               Pilih aplikasi <span className="font-medium">KANOTR AI / AutoPost Hub</span> →{" "}
               <span className="font-medium">Delete access</span>. Token refresh YouTube otomatis tidak
@@ -82,7 +141,13 @@ export default function DataDeletionPage() {
             Opsi 4 — TikTok
           </h2>
           <ol className="mt-2 list-decimal space-y-1.5 pl-5">
-            <li>TikTok → Profile → Settings and privacy → Security and login → Manage app permissions.</li>
+            <li>
+              TikTok → Profile → Settings and privacy → Security and login →{" "}
+              <a href="https://www.tiktok.com/setting/manage-app-permissions" className="font-medium text-indigo-600 underline dark:text-indigo-400">
+                Manage app permissions
+              </a>
+              .
+            </li>
             <li>Pilih AutoPost Hub / KANOTR AI → Remove access.</li>
           </ol>
         </section>

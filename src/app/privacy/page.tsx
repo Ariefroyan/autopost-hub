@@ -57,6 +57,43 @@ export default function PrivacyPage() {
             Kami tidak meminta, mengumpulkan, atau menyimpan password akun Facebook, Instagram,
             TikTok, maupun Google. Otorisasi dilakukan lewat halaman resmi masing-masing platform.
           </p>
+          <table className="mt-4 w-full border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-left dark:border-zinc-800">
+                <th className="py-1.5 pr-3 font-semibold">Platform</th>
+                <th className="py-1.5 font-semibold">Izin yang diminta saat menghubungkan akun</th>
+              </tr>
+            </thead>
+            <tbody className="align-top">
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">Facebook Page</td>
+                <td className="py-1.5">
+                  <code>pages_show_list</code>, <code>pages_read_engagement</code>,{" "}
+                  <code>pages_manage_posts</code>, <code>publish_video</code>
+                </td>
+              </tr>
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">Instagram</td>
+                <td className="py-1.5">
+                  <code>instagram_business_basic</code>,{" "}
+                  <code>instagram_business_content_publish</code>
+                </td>
+              </tr>
+              <tr className="border-b border-slate-100 dark:border-zinc-900">
+                <td className="py-1.5 pr-3">TikTok</td>
+                <td className="py-1.5">
+                  <code>user.info.basic</code>, <code>video.publish</code>,{" "}
+                  <code>video.upload</code>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-3">YouTube</td>
+                <td className="py-1.5">
+                  <code>youtube.upload</code>, <code>youtube.readonly</code>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </section>
 
         <section>
