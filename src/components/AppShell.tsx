@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,8 +10,6 @@ import {
   LayoutDashboard,
   Link2,
   Menu,
-  Send,
-  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -65,13 +64,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col gap-6 bg-white px-4 py-5 dark:bg-zinc-900">
       <Link href="/" className="flex items-center gap-3 px-1" onClick={() => setMobileOpen(false)}>
-        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 text-white shadow-lg shadow-indigo-500/25">
-          <Send className="h-5 w-5" />
-        </span>
+        <Image
+          src="/logo.png"
+          alt="AutoPost Hub"
+          width={40}
+          height={40}
+          priority
+          className="h-10 w-10 shrink-0 rounded-xl object-contain"
+        />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
             AutoPost Hub
-            <Sparkles className="h-3.5 w-3.5 text-amber-500" />
           </span>
           <span className="block text-[11px] font-medium text-slate-400 dark:text-zinc-500">
             Multi-workspace uploader

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { BTN_PRIMARY, INPUT, useToast, Toast } from "@/components/ui";
@@ -39,9 +40,14 @@ export default function LoginClient() {
         className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950"
       >
         <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">
-            <Lock className="h-4 w-4" />
-          </span>
+          <Image
+            src="/logo.png"
+            alt="AutoPost Hub"
+            width={36}
+            height={36}
+            priority
+            className="h-9 w-9 shrink-0 rounded-xl object-contain"
+          />
           <div>
             <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">AutoPost Hub</p>
             <p className="text-xs text-slate-500 dark:text-zinc-400">Masuk untuk mengelola jadwal</p>
