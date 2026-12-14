@@ -15,7 +15,61 @@ model Workspace {
   isActive    Boolean         @default(true)
   accounts    SocialAccount[]
   posts       ScheduledPost[]
-  createdAt   DateTime        @default(now())
+  inbox       InboxItem[]
+
+  // Balas komentar/DM: "OFF" (hanya simpan), "TEMPLATE" (isi placeholder),
+  // atau "AI" (pakai provider yang dipilih). Eskalasi ke staf bila AI ragu.
+  replyMode         String      @default("TEMPLATE")
+  replyTemplate     String? // Contoh: "Halo {nama}, terima kasih sudah bertanya. {jawaban}"
+  replyInstructions String? // Gaya bahasa & kebijakan balasan khusus kantor ini
+  replyStaff        String? // Nama/email staf penerima eskalasi
+  autoReply         Boolean     @default(false) // kirim otomatis bila draft lolos aturan grounding
+  aiProviderId      String?
+  aiProvider        AiProvider? @relation(fields: [aiProviderId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+}
+
+model AiProvider {
+  id          String      @id @default(cuid())
+  label       String // "Router kantor", "Gemini", "OpenAI"
+  kind        String      @default("OPENAI_COMPAT") // "OPENAI_COMPAT" | "GEMINI"
+  baseUrl     String // https://openrouter.ai/api/v1 | https://generativelanguage.googleapis.com/v1beta
+  apiKey      String // terenkripsi AES-256-GCM
+  model       String // meta-llama/llama-3.3-70b-instruct | gemini-2.0-flash | gpt-4o-mini
+  temperature Float       @default(0.2)
+  isActive    Boolean     @default(true)
+  workspaces  Workspace[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+model InboxItem {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  accountId       String? // akun pemilik token untuk membalas
+  account         SocialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  platform        String // INSTAGRAM | FACEBOOK | TIKTOK | YOUTUBE
+  kind            String // COMMENT | DM
+  externalId      String // ID komentar/pesan di platform
+  parentId        String? // ID post/thread induk untuk balasan
+  authorName      String?
+  authorRef       String? // PSID (DM) / username
+  text            String
+  contextText     String? // caption post / pesan sebelumnya — bahan grounding AI
+  status          String         @default("NEW") // NEW | DRAFTED | SENT | ESCALATED | FAILED | IGNORED
+  draftReply      String?
+  sentReply       String?
+  replyExternalId String? // ID balasan yang dibuat platform (audit)
+  assignedTo      String?
+  modelUsed       String?
+  error           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([workspaceId, platform, externalId])
+  @@index([workspaceId, status, createdAt])
 }
 
 model SocialAccount {
@@ -30,27 +84,29 @@ model SocialAccount {
   expiresAt    DateTime?
   updatedAt    DateTime  @updatedAt
 
+  inbox InboxItem[]
+
   // Satu workspace boleh punya banyak akun per platform (banyak Page/channel).
   // Reconnect akun yang sama tidak menggandakan baris.
   @@unique([workspaceId, platform, platformId])
 }
 
 model ScheduledPost {
-  id            String    @id @default(cuid())
-  workspaceId   String
-  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  title         String
-  caption       String
-  mediaType     String    @default("VIDEO") // "VIDEO" | "IMAGE"
-  mediaFileName String // Nama file di /public/uploads
-  platforms     String // Ringkasan kompatibilitas, dipisah koma: "INSTAGRAM,FACEBOOK"
-  targetAccountIds String @default("[]") // JSON array SocialAccount.id yang dipilih
-  scheduledAt   DateTime
-  status        String    @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED"
-  platformLogs  String? // JSON log hasil per platform
-  createdBy     String    @default("MANUAL") // "MANUAL" | "AI_AGENT"
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String    @id @default(cuid())
+  workspaceId      String
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title            String
+  caption          String
+  mediaType        String    @default("VIDEO") // "VIDEO" | "IMAGE"
+  mediaFileName    String // Nama file di /public/uploads
+  platforms        String // Ringkasan kompatibilitas, dipisah koma: "INSTAGRAM,FACEBOOK"
+  targetAccountIds String    @default("[]") // JSON array SocialAccount.id yang dipilih
+  scheduledAt      DateTime
+  status           String    @default("PENDING") // "PENDING" | "PROCESSING" | "COMPLETED" | "PARTIAL_FAILED" | "FAILED"
+  platformLogs     String? // JSON log hasil per platform
+  createdBy        String    @default("MANUAL") // "MANUAL" | "AI_AGENT"
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([status, scheduledAt])
   @@index([workspaceId, scheduledAt])

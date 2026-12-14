@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   TerminalSquare,
+  Trash2,
 } from "lucide-react";
 import type { WorkspaceDTO } from "@/lib/types";
 import {
@@ -123,6 +124,32 @@ export function WorkspacesClient({
     const updated = await patchWorkspace(workspace.id, { action: "toggle", isActive: next });
     if (updated) {
       showToast("success", `${workspace.name} ${next ? "diaktifkan" : "dinonaktifkan"}.`);
+    }
+  }
+
+  async function deleteWorkspace(workspace: WorkspaceDTO) {
+    const confirmation = window.prompt(
+      `Hapus permanen "${workspace.name}"? Semua akun terhubung, jadwal, dan riwayat inbox ikut terhapus.\n\nKetik nama workspace untuk konfirmasi:`,
+    );
+    if (confirmation === null) return;
+    if (confirmation.trim() !== workspace.name) {
+      showToast("error", "Nama workspace tidak cocok, penghapusan dibatalkan.");
+      return;
+    }
+
+    setPendingId(workspace.id);
+    try {
+      const response = await fetch(`/api/workspaces/${workspace.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error ?? "Gagal menghapus workspace");
+      }
+      setWorkspaces((current) => current.filter((row) => row.id !== workspace.id));
+      showToast("success", `Workspace "${workspace.name}" dihapus.`);
+    } catch (error) {
+      showToast("error", error instanceof Error ? error.message : "Gagal menghapus workspace.");
+    } finally {
+      setPendingId(null);
     }
   }
 
@@ -258,6 +285,15 @@ export function WorkspacesClient({
                   >
                     <Link2 className="h-3.5 w-3.5" /> Koneksi
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => deleteWorkspace(workspace)}
+                    disabled={busy}
+                    aria-label={`Hapus ${workspace.name}`}
+                    className={`${BTN_GHOST} shrink-0 py-2 text-rose-500 hover:bg-rose-50 hover:text-rose-600 dark:text-rose-400 dark:hover:bg-rose-500/10`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
