@@ -102,6 +102,9 @@ export async function GET(
   const state = stateParam ? verifyState(stateParam) : null;
 
   if (!state || !cookieState || cookieState !== stateParam || state.platform !== platform) {
+    console.warn(
+      `[oauth:${platform}] state ditolak (stateParam=${Boolean(stateParam)} cookie=${Boolean(cookieState)} match=${cookieState === stateParam} platform=${state?.platform ?? "-"})`,
+    );
     const response = back(request, "/workspaces?error=OAuth state tidak valid atau kedaluwarsa. Coba hubungkan ulang.");
     response.cookies.delete(STATE_COOKIE);
     return response;
@@ -112,12 +115,14 @@ export async function GET(
     select: { id: true },
   });
   if (!workspace) {
+    console.warn(`[oauth:${platform}] workspace ${state.workspaceId} sudah tidak ada`);
     const response = back(request, "/workspaces?error=Workspace untuk OAuth ini sudah tidak ada.");
     response.cookies.delete(STATE_COOKIE);
     return response;
   }
 
   if (providerError) {
+    console.warn(`[oauth:${platform}] provider menolak: ${providerError}`);
     const response = back(
       request,
       connectionsPath(workspace.id, { platform, error: `Provider menolak: ${providerError}` }),
@@ -129,6 +134,9 @@ export async function GET(
   try {
     const result = await exchangeCode(platform, code!, redirectUri(request, platform), state.pageId ?? null);
     const account = await saveAccount(workspace.id, platform, result);
+    console.log(
+      `[oauth:${platform}] tersimpan account=${account.id} platformId=${account.platformId} name=${account.accountName ?? "-"}`,
+    );
 
     // Facebook Page wajib subscribed_apps, kalau tidak event feed/messages tidak pernah sampai.
     if (platform === "FACEBOOK" && account.platformId) {
