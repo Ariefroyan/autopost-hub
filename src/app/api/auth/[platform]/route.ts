@@ -50,7 +50,12 @@ export async function GET(
   if (!code && !providerError) {
     const workspaceId = url.searchParams.get("workspaceId");
     if (!workspaceId) {
-      return NextResponse.json({ error: "Parameter workspaceId wajib diisi" }, { status: 400 });
+      // Endpoint ini dibuka lewat navigasi browser, bukan fetch: kirim balik ke
+      // halaman yang punya tombol connect (yang selalu menyertakan workspaceId).
+      return back(
+        request,
+        "/workspaces?error=Hubungkan akun dari halaman Koneksi tiap workspace, bukan dari URL langsung.",
+      );
     }
 
     const workspace = await prisma.workspace.findUnique({
