@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ApiError, apiErrorResponse } from "@/lib/apiError";
-import { exchangeFacebookPage, listFacebookPages, saveAccount } from "@/lib/oauth";
+import {
+  exchangeFacebookPage,
+  listFacebookPages,
+  saveAccount,
+  subscribeFacebookPageWebhook,
+} from "@/lib/oauth";
 import { decryptToken } from "@/lib/crypto";
 
 export const runtime = "nodejs";
@@ -54,6 +59,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { userToken } = await userTokenFor(id);
     const result = await exchangeFacebookPage(userToken, pageId);
     const account = await saveAccount(id, "FACEBOOK", result);
+
+    const subscribed = await subscribeFacebookPageWebhook(result.platformId!, result.accessToken);
+    if (!subscribed.ok) {
+      console.warn(`[facebook:pages] subscribe ${result.platformId} gagal: ${subscribed.error}`);
+    }
 
     return NextResponse.json({
       success: true,

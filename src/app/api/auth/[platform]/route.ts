@@ -11,6 +11,7 @@ import {
   isProviderConfigured,
   redirectUri,
   saveAccount,
+  subscribeFacebookPageWebhook,
   verifyState,
 } from "@/lib/oauth";
 
@@ -123,6 +124,14 @@ export async function GET(
   try {
     const result = await exchangeCode(platform, code!, redirectUri(request, platform), state.pageId ?? null);
     const account = await saveAccount(workspace.id, platform, result);
+
+    // Facebook Page wajib subscribed_apps, kalau tidak event feed/messages tidak pernah sampai.
+    if (platform === "FACEBOOK" && account.platformId) {
+      const subscribed = await subscribeFacebookPageWebhook(account.platformId, result.accessToken);
+      if (!subscribed.ok) {
+        console.warn(`[oauth:FACEBOOK] subscribe page ${account.platformId} gagal: ${subscribed.error}`);
+      }
+    }
 
     const response = back(
       request,

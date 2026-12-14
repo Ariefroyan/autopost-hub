@@ -260,6 +260,29 @@ export async function listFacebookPages(userToken: string) {
   return pages.map((page) => ({ id: page.id, name: page.name ?? page.id }));
 }
 
+/**
+ * Page harus berlangganan (subscribed_apps) ke app ini, kalau tidak Meta tidak
+ * mengirim event feed/messages walau langganan level app sudah aktif.
+ * Best-effort: gagal di sini tidak boleh membatalkan proses connect.
+ */
+export async function subscribeFacebookPageWebhook(
+  pageId: string,
+  pageToken: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await requestJson<{ success?: boolean }>(
+      `https://graph.facebook.com/v23.0/${pageId}/subscribed_apps?${new URLSearchParams({
+        subscribed_fields: "feed,messages",
+        access_token: pageToken,
+      })}`,
+      { method: "POST" },
+    );
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "gagal subscribe" };
+  }
+}
+
 /** Token Page untuk pageId tertentu dari long-lived user token. */
 export async function exchangeFacebookPage(userToken: string, pageId: string): Promise<OAuthAccountResult> {
   const pages = await fetchFacebookPages(userToken);
