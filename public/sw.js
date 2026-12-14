@@ -8,8 +8,9 @@ const SHELL = [
   "/logo.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
-  "/brand/wordmark-light.png",
-  "/brand/wordmark-dark.png",
+  "/brand/wordmark.png",
+  "/apple-icon.png",
+  "/icons/maskable-512.png",
   "/manifest.webmanifest",
 ];
 

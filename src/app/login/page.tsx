@@ -50,8 +50,15 @@ export default function LoginClient() {
             className="h-9 w-9 shrink-0 rounded-xl object-contain"
           />
           <div>
-            <p className="text-sm font-bold text-slate-900 dark:text-zinc-100">AutoPost Hub</p>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Masuk untuk mengelola jadwal</p>
+            <Image
+              src="/brand/wordmark.png"
+              alt="AutoPost Hub"
+              width={145}
+              height={16}
+              unoptimized
+              className="h-4 w-auto"
+            />
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">Masuk untuk mengelola jadwal</p>
           </div>
         </div>
 

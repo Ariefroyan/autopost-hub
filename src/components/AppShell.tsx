@@ -74,10 +74,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="h-10 w-10 shrink-0 rounded-xl object-contain"
         />
         <span className="min-w-0">
-          <span className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-            AutoPost Hub
-          </span>
-          <span className="block text-[11px] font-medium text-slate-400 dark:text-zinc-500">
+          <Image
+            src="/brand/wordmark.png"
+            alt="AutoPost Hub"
+            width={152}
+            height={17}
+            unoptimized
+            className="h-[17px] w-auto"
+          />
+          <span className="mt-0.5 block text-[11px] font-medium text-slate-400 dark:text-zinc-500">
             Multi-workspace uploader
           </span>
         </span>
