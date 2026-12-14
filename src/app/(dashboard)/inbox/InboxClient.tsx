@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -39,6 +39,34 @@ export function InboxClient({
   const [workspaceFilter, setWorkspaceFilter] = useState("ALL");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
+
+  // Item baru dari webhook tidak mendorong UI; tarik ulang tiap 15 detik.
+  // Draft yang sedang diketik aman karena disimpan di state terpisah.
+  useEffect(() => {
+    let alive = true;
+
+    async function sync() {
+      if (document.hidden || busyRef.current) return;
+      try {
+        const response = await fetch("/api/inbox", { cache: "no-store" });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { items?: InboxItemDTO[] };
+        if (alive && Array.isArray(payload.items)) setItems(payload.items);
+      } catch {
+        /* polling gagal sesaat tidak boleh mengganggu halaman */
+      }
+    }
+
+    const timer = setInterval(sync, 15_000);
+    document.addEventListener("visibilitychange", sync);
+
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
 
   const visible = useMemo(
     () =>
@@ -57,6 +85,7 @@ export function InboxClient({
 
   async function act(item: InboxItemDTO, action: "draft" | "send" | "escalate" | "ignore") {
     setBusyId(item.id);
+    busyRef.current = item.id;
     try {
       const response = await fetch(`/api/inbox/${item.id}`, {
         method: "PATCH",
@@ -89,6 +118,7 @@ export function InboxClient({
       showToast("error", error instanceof Error ? error.message : "Aksi gagal.");
     } finally {
       setBusyId(null);
+      busyRef.current = null;
     }
   }
 
@@ -101,7 +131,8 @@ export function InboxClient({
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-zinc-400">
             Komentar dan DM masuk dari webhook Meta. Balasan dibuat dari template atau AI yang
-            dibatasi konteks posting; AI yang ragu otomatis dieskalasi ke staf.
+            dibatasi konteks posting; AI yang ragu otomatis dieskalasi ke staf. Daftar
+            diperbarui otomatis tiap 15 detik.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -7,6 +7,15 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
+
+    // Dipakai badge sidebar: cukup jumlah yang masih butuh perhatian.
+    if (url.searchParams.get("count")) {
+      const pending = await prisma.inboxItem.count({
+        where: { status: { in: ["NEW", "DRAFTED", "ESCALATED"] } },
+      });
+      return NextResponse.json({ pending });
+    }
+
     const workspaceId = url.searchParams.get("workspaceId") ?? undefined;
     const status = url.searchParams.get("status") ?? undefined;
 

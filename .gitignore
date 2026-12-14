@@ -49,3 +49,4 @@ next-env.d.ts
 
 # Backup DB lokal/VM
 /backups/
+docs/LAPORAN-AUDIT.md

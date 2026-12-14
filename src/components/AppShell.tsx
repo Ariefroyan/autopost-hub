@@ -16,6 +16,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { InboxBadge } from "@/components/InboxBadge";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { ThemeToggleButton } from "@/components/ThemeToggle";
@@ -144,6 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               />
               <span className="truncate">{item.label}</span>
+              {item.href === "/inbox" ? <InboxBadge /> : null}
             </Link>
           );
         })}
