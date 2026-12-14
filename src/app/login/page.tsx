@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { BTN_PRIMARY, INPUT, useToast, Toast } from "@/components/ui";
@@ -92,6 +93,16 @@ export default function LoginClient() {
         </button>
 
         <Toast toast={toast} onClose={dismissToast} />
+
+        <p className="mt-4 flex justify-center gap-3 text-[11px] text-slate-400 dark:text-zinc-500">
+          <Link href="/privacy" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            Kebijakan Privasi
+          </Link>
+          <span aria-hidden>·</span>
+          <Link href="/data-deletion" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            Penghapusan Data
+          </Link>
+        </p>
       </form>
     </main>
   );
