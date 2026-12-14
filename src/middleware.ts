@@ -79,6 +79,6 @@ export const config = {
     // kalau tidak, <img src="/logo.png"> dan favicon menerima redirect 307.
     // privacy & data-deletion wajib publik tanpa redirect: Meta menolak URL
     // Kebijakan Privasi / Penghapusan Data yang 404 atau diarahkan ke /login.
-    "/((?!_next/static|_next/image|api/auth|api/integration|api/uploads|api/login|api/webhooks|login|privacy|data-deletion|.*\\.(?:png|ico|svg|jpg|jpeg|webp|gif|txt|xml|json|webmanifest|js|css|woff2?)$).*)",
+    "/((?!_next/static|_next/image|api/auth|api/integration|api/uploads|api/login|api/webhooks|login|privacy|data-deletion|terms|.*\\.(?:png|ico|svg|jpg|jpeg|webp|gif|txt|xml|json|webmanifest|js|css|woff2?)$).*)",
   ],
 };

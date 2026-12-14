@@ -99,6 +99,10 @@ export default function LoginClient() {
             Kebijakan Privasi
           </Link>
           <span aria-hidden>·</span>
+          <Link href="/terms" className="hover:text-indigo-600 dark:hover:text-indigo-400">
+            Syarat Layanan
+          </Link>
+          <span aria-hidden>·</span>
           <Link href="/data-deletion" className="hover:text-indigo-600 dark:hover:text-indigo-400">
             Penghapusan Data
           </Link>
