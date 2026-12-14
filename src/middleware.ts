@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import crypto from "node:crypto";
+import { SESSION_COOKIE_CANDIDATES } from "@/lib/sessionCookie";
 
-const SESSION_COOKIE = "autopost_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function sessionKey(): Buffer {
@@ -61,8 +61,9 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (isSessionValid(token)) return NextResponse.next();
+  for (const name of SESSION_COOKIE_CANDIDATES) {
+    if (isSessionValid(request.cookies.get(name)?.value)) return NextResponse.next();
+  }
 
   const url = request.nextUrl;
   if (url.pathname.startsWith("/api/")) {
