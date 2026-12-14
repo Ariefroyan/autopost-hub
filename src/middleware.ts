@@ -76,6 +76,6 @@ export const config = {
   matcher: [
     // Berkas statis (logo, ikon, manifest) tidak boleh kena gerbang login:
     // kalau tidak, <img src="/logo.png"> dan favicon menerima redirect 307.
-    "/((?!_next/static|_next/image|api/auth|api/integration|api/uploads|api/login|login|.*\\.(?:png|ico|svg|jpg|jpeg|webp|gif|txt|xml|json|webmanifest)$).*)",
+    "/((?!_next/static|_next/image|api/auth|api/integration|api/uploads|api/login|login|.*\\.(?:png|ico|svg|jpg|jpeg|webp|gif|txt|xml|json|webmanifest|js|css|woff2?)$).*)",
   ],
 };
