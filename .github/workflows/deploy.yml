@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           LIVE=/opt/autopost-hub
-          STAGE=/opt/autopost-stage
+          STAGE="$HOME/autopost-stage"
 
           rollback() {
             rc=$?
