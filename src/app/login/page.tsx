@@ -46,6 +46,7 @@ export default function LoginClient() {
             width={36}
             height={36}
             priority
+            unoptimized
             className="h-9 w-9 shrink-0 rounded-xl object-contain"
           />
           <div>

@@ -70,6 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           width={40}
           height={40}
           priority
+          unoptimized
           className="h-10 w-10 shrink-0 rounded-xl object-contain"
         />
         <span className="min-w-0">
