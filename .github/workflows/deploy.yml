@@ -23,9 +23,19 @@ jobs:
         run: |
           set -euo pipefail
           cd /opt/autopost-hub
+          prev=$(git rev-parse HEAD)
           git fetch --prune origin
           git reset --hard origin/main
-          npm ci
+
+          # `npm ci` menghapus node_modules sementara aplikasi masih melayani
+          # trafik (Prisma kehilangan query engine → 502/500 ±1 menit). Lewati
+          # bila package.json & lockfile tidak berubah sejak deploy terakhir.
+          if git diff --quiet "$prev" HEAD -- package.json package-lock.json; then
+            echo "::notice::Dependency tidak berubah — npm ci dilewati"
+          else
+            npm ci
+          fi
+          npx prisma generate
           npx prisma migrate deploy
           npm run build
           if pm2 describe autopost-hub >/dev/null 2>&1; then
