@@ -11,11 +11,6 @@ concurrency:
 
 # Deploy berjalan di self-hosted runner (label "autopost") yang terpasang
 # DI DALAM VM autopost-hub, sehingga tidak butuh akses SSH dari luar.
-#
-# Strategi: build di direktori staging, lalu tukar `node_modules` dan `.next`
-# dengan `mv` (rename instan). Dengan begitu aplikasi lama tidak pernah melihat
-# node_modules setengah jadi — penyebab 500 "Prisma Client could not locate the
-# Query Engine" yang muncul 1-2 menit setiap deploy sebelumnya.
 jobs:
   deploy:
     runs-on: [self-hosted, autopost]
@@ -27,59 +22,17 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=2560
         run: |
           set -euo pipefail
-          LIVE=/opt/autopost-hub
-          STAGE="$HOME/autopost-stage"
-
-          rollback() {
-            rc=$?
-            if [ "$rc" -ne 0 ]; then
-              echo "::error::Deploy gagal (exit $rc) — mengembalikan direktori lama"
-              cd "$LIVE" || exit "$rc"
-              if [ -d node_modules.old ]; then rm -rf node_modules; mv node_modules.old node_modules; fi
-              if [ -d .next.old ]; then rm -rf .next; mv .next.old .next; fi
-              pm2 restart autopost-hub || true
-            fi
-            exit "$rc"
-          }
-          trap rollback EXIT
-
-          # 1. Ambil kode terbaru di direktori live.
-          cd "$LIVE"
+          cd /opt/autopost-hub
           git fetch --prune origin
           git reset --hard origin/main
-
-          # 2. Salin ke staging (tanpa artefak build & data yang tak boleh ditimpa).
-          mkdir -p "$STAGE"
-          rsync -a --delete \
-            --exclude node_modules --exclude .next \
-            --exclude .env --exclude backups --exclude 'public/uploads' \
-            "$LIVE/" "$STAGE/"
-          cp -a "$LIVE/.env" "$STAGE/.env"
-
-          # 3. Build di staging; aplikasi lama tetap melayani trafik.
-          cd "$STAGE"
           npm ci
-          npx prisma generate
-          npm run build
-
-          # 4. Migrasi DB produksi (idempoten, dijalankan sebelum swap).
-          cd "$LIVE"
           npx prisma migrate deploy
-
-          # 5. Siapkan direktori pengganti di samping yang lama.
-          rm -rf node_modules.new .next.new node_modules.old .next.old
-          rsync -a "$STAGE/node_modules/" node_modules.new/
-          rsync -a "$STAGE/.next/" .next.new/
-
-          # 6. Tukar atomik lalu restart. Jendela gagal ~1 detik, bukan menit.
-          mv node_modules node_modules.old
-          mv node_modules.new node_modules
-          mv .next .next.old
-          mv .next.new .next
-          pm2 restart autopost-hub --update-env
-          rm -rf node_modules.old .next.old
-          trap - EXIT
-
+          npm run build
+          if pm2 describe autopost-hub >/dev/null 2>&1; then
+            pm2 restart autopost-hub --update-env
+          else
+            pm2 start npm --name autopost-hub -- start
+          fi
           pm2 save
           sleep 3
           curl -fsS "http://127.0.0.1:3000/login" >/dev/null
