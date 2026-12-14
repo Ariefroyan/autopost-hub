@@ -111,3 +111,17 @@ model ScheduledPost {
   @@index([status, scheduledAt])
   @@index([workspaceId, scheduledAt])
 }
+
+/// Log aktivitas yang bisa dilihat dari UI (OAuth, webhook, worker, balasan).
+/// Tanpa ini, satu-satunya jejak ada di pm2 logs server.
+model EventLog {
+  id        String   @id @default(cuid())
+  level     String   @default("info") // "info" | "warn" | "error"
+  category  String // "oauth" | "webhook" | "worker" | "reply" | "account"
+  message   String
+  meta      String? // JSON ringkas, dipotong 4000 karakter
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([category, createdAt])
+}

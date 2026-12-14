@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ApiError } from "@/lib/apiError";
 import { decryptToken } from "@/lib/crypto";
+import { logEvent } from "@/lib/eventLog";
 import { chatComplete, type ChatMessage } from "@/lib/ai";
 import { sendReply } from "@/lib/replyAdapters";
 
@@ -160,6 +161,11 @@ export async function sendInboxReply(id: string, textOverride?: string) {
 
   try {
     const replyExternalId = await sendReply(item, item.account, text);
+    await logEvent("info", "reply", `Balasan terkirim (${item.platform})`, {
+      itemId: item.id,
+      accountId: item.account.id,
+      replyExternalId,
+    });
     return prisma.inboxItem.update({
       where: { id },
       data: {
@@ -171,6 +177,10 @@ export async function sendInboxReply(id: string, textOverride?: string) {
     });
   } catch (error) {
     const message = error instanceof ApiError ? error.message : "Gagal mengirim balasan";
+    await logEvent("error", "reply", `Gagal mengirim balasan (${item.platform}): ${message}`, {
+      itemId: item.id,
+      accountId: item.account.id,
+    });
     await prisma.inboxItem.update({
       where: { id },
       data: { status: "FAILED", error: message },
@@ -183,11 +193,16 @@ export async function sendInboxReply(id: string, textOverride?: string) {
 export async function escalateInboxItem(id: string, assignedTo?: string) {
   const item = await loadInboxItem(id);
   if (!item) throw new ApiError(404, "Item inbox tidak ditemukan");
-  return prisma.inboxItem.update({
+  const updated = await prisma.inboxItem.update({
     where: { id },
     data: {
       status: "ESCALATED",
       assignedTo: assignedTo?.trim() || item.workspace.replyStaff || "staf",
     },
   });
+  await logEvent("warn", "reply", `Item dieskalasi ke ${updated.assignedTo ?? "staf"}`, {
+    itemId: id,
+    platform: item.platform,
+  });
+  return updated;
 }

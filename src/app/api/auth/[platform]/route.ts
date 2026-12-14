@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { publicOrigin } from "@/lib/publicUrl";
 import { ApiError } from "@/lib/apiError";
+import { logEvent } from "@/lib/eventLog";
 import {
   STATE_COOKIE,
   buildAuthorizeUrl,
@@ -80,6 +81,7 @@ export async function GET(
     // sehingga satu workspace menampung banyak Page.
     const pageId = url.searchParams.get("pageId")?.trim() || null;
     const state = createState(workspaceId, platform, pageId);
+    await logEvent("info", "oauth", `Mulai connect ${platform}`, { workspaceId, pageId });
     const response = back(request, buildAuthorizeUrl(request, platform, state));
     response.cookies.set(STATE_COOKIE, state, {
       httpOnly: true,
@@ -105,6 +107,11 @@ export async function GET(
     console.warn(
       `[oauth:${platform}] state ditolak (stateParam=${Boolean(stateParam)} cookie=${Boolean(cookieState)} match=${cookieState === stateParam} platform=${state?.platform ?? "-"})`,
     );
+    await logEvent("warn", "oauth", `Callback ${platform} ditolak: state tidak valid`, {
+      adaState: Boolean(stateParam),
+      adaCookie: Boolean(cookieState),
+      cocok: cookieState === stateParam,
+    });
     const response = back(request, "/workspaces?error=OAuth state tidak valid atau kedaluwarsa. Coba hubungkan ulang.");
     response.cookies.delete(STATE_COOKIE);
     return response;
@@ -123,6 +130,9 @@ export async function GET(
 
   if (providerError) {
     console.warn(`[oauth:${platform}] provider menolak: ${providerError}`);
+    await logEvent("warn", "oauth", `Provider menolak ${platform}: ${providerError}`, {
+      workspaceId: workspace.id,
+    });
     const response = back(
       request,
       connectionsPath(workspace.id, { platform, error: `Provider menolak: ${providerError}` }),
@@ -137,12 +147,21 @@ export async function GET(
     console.log(
       `[oauth:${platform}] tersimpan account=${account.id} platformId=${account.platformId} name=${account.accountName ?? "-"}`,
     );
+    await logEvent("info", "account", `Akun ${platform} terhubung: ${account.accountName ?? account.platformId}`, {
+      workspaceId: workspace.id,
+      accountId: account.id,
+      platformId: account.platformId,
+    });
 
     // Facebook Page wajib subscribed_apps, kalau tidak event feed/messages tidak pernah sampai.
     if (platform === "FACEBOOK" && account.platformId) {
       const subscribed = await subscribeFacebookPageWebhook(account.platformId, result.accessToken);
       if (!subscribed.ok) {
         console.warn(`[oauth:FACEBOOK] subscribe page ${account.platformId} gagal: ${subscribed.error}`);
+        await logEvent("warn", "account", `Langganan webhook Page gagal: ${subscribed.error}`, {
+          accountId: account.id,
+          platformId: account.platformId,
+        });
       }
     }
 
@@ -159,6 +178,9 @@ export async function GET(
   } catch (error) {
     const message = error instanceof ApiError ? error.message : "Gagal menukar kode OAuth";
     console.error(`[oauth:${platform}]`, error);
+    await logEvent("error", "oauth", `Gagal menukar kode ${platform}: ${message}`, {
+      workspaceId: workspace.id,
+    });
 
     const response = back(request, connectionsPath(workspace.id, { platform, error: message }));
     response.cookies.delete(STATE_COOKIE);

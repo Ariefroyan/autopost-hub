@@ -3,6 +3,7 @@ import path from "node:path";
 import cron from "node-cron";
 import type { ScheduledPost, SocialAccount } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { logEvent, pruneEventLogs } from "@/lib/eventLog";
 import { getValidAccessToken } from "@/lib/tokenManager";
 import { parseLogs, parsePlatforms, type PlatformKey, type PlatformLog } from "@/lib/platforms";
 import { UPLOADERS } from "@/lib/platforms/registry";
@@ -193,7 +194,23 @@ export async function executePost(post: ScheduledPost): Promise<string> {
     await deleteMediaIfUnreferenced(post);
   }
 
+  await logEvent(
+    status === "COMPLETED" ? "info" : "error",
+    "worker",
+    `Jadwal "${post.title}" selesai dengan status ${status}`,
+    { postId: post.id, status, targets: outcomes.map((o) => `${o.platform}:${o.status}`) },
+  );
+
   return status;
+}
+
+let lastLogPrune = 0;
+
+/** Pemangkasan log maksimal sekali sejam, tanpa job tambahan. */
+async function pruneEventLogsOnce() {
+  if (Date.now() - lastLogPrune < 60 * 60 * 1000) return;
+  lastLogPrune = Date.now();
+  await pruneEventLogs();
 }
 
 /**
@@ -225,6 +242,8 @@ export async function runDuePosts(now = new Date()): Promise<number> {
     }
 
     if (claimed.length === 0) return 0;
+
+    await pruneEventLogsOnce();
 
     const results = await Promise.allSettled(claimed.map((post) => executePost(post)));
     const failed = results.filter((result) => result.status === "rejected").length;

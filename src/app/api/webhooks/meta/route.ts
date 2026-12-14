@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logEvent } from "@/lib/eventLog";
 import { draftReply, sendInboxReply } from "@/lib/replyEngine";
 import { getValidAccessToken } from "@/lib/tokenManager";
 
@@ -148,6 +149,9 @@ async function maybeAutoReply(workspaceId: string, itemId: string) {
 export async function POST(request: Request) {
   const rawBody = await request.text();
   if (!signatureValid(rawBody, request.headers.get("x-hub-signature-256"))) {
+    await logEvent("warn", "webhook", "POST webhook ditolak: signature tidak valid", {
+      header: Boolean(request.headers.get("x-hub-signature-256")),
+    });
     return NextResponse.json({ error: "Signature webhook tidak valid" }, { status: 401 });
   }
 
@@ -186,7 +190,14 @@ export async function POST(request: Request) {
         authorRef: value.from?.id ?? null,
         text: value.message ?? value.text ?? "",
       });
-      if (item) touchedWorkspaces.push({ workspaceId: item.workspaceId, itemId: item.id });
+      if (item) {
+        touchedWorkspaces.push({ workspaceId: item.workspaceId, itemId: item.id });
+        await logEvent("info", "webhook", `${platform} komentar masuk`, {
+          itemId: item.id,
+          externalId,
+          author: value.from?.name ?? value.from?.username ?? null,
+        });
+      }
     }
 
     for (const message of entry.messaging ?? []) {
@@ -205,7 +216,13 @@ export async function POST(request: Request) {
         authorRef: senderId,
         text,
       });
-      if (item) touchedWorkspaces.push({ workspaceId: item.workspaceId, itemId: item.id });
+      if (item) {
+        touchedWorkspaces.push({ workspaceId: item.workspaceId, itemId: item.id });
+        await logEvent("info", "webhook", `${platform} DM masuk`, {
+          itemId: item.id,
+          externalId: mid,
+        });
+      }
     }
   }
 

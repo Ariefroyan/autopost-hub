@@ -12,6 +12,7 @@ import {
   Link2,
   LogOut,
   Menu,
+  ScrollText,
   Settings,
   X,
   type LucideIcon,
@@ -83,6 +84,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       href: "/settings",
       icon: Settings,
       match: (p) => p === "/settings",
+    },
+    {
+      label: "Log Aktivitas",
+      href: "/logs",
+      icon: ScrollText,
+      match: (p) => p === "/logs",
     },
   ];
 
