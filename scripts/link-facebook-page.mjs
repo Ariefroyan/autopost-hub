@@ -55,18 +55,37 @@ async function main() {
     return 2;
   }
 
-  const dbg = await graph("debug_token", { input_token: token, access_token: token });
-  const type = dbg.data?.type ?? "UNKNOWN";
+  let dbg = await graph("debug_token", { input_token: token, access_token: token });
+  let type = dbg.data?.type ?? "UNKNOWN";
   const scopes = dbg.data?.scopes ?? [];
   console.log(`Tipe token: ${type} · berlaku s/d: ${dbg.data?.expires_at ? new Date(dbg.data.expires_at * 1000).toISOString() : "tidak kedaluwarsa"}`);
   console.log(`Scope: ${scopes.length ? scopes.join(",") : "(tidak terbaca)"}`);
+
+  // User token dari Graph Explorer hanya ~1 jam. Tukar ke long-lived (60 hari)
+  // supaya Page token turunannya tidak ikut mati saat token asli kedaluwarsa.
+  let userTokenLong = token;
+  if (type === "USER") {
+    const extended = await graph("oauth/access_token", {
+      grant_type: "fb_exchange_token",
+      client_id: process.env.FACEBOOK_APP_ID,
+      client_secret: process.env.FACEBOOK_APP_SECRET,
+      fb_exchange_token: token,
+    }).catch((e) => ({ error: e.message }));
+    if (extended.access_token) {
+      userTokenLong = extended.access_token;
+      dbg = await graph("debug_token", { input_token: userTokenLong, access_token: userTokenLong });
+      console.log(`Ditukar ke long-lived · berlaku s/d: ${dbg.data?.expires_at ? new Date(dbg.data.expires_at * 1000).toISOString() : "tidak kedaluwarsa"}`);
+    } else {
+      console.log(`Long-lived exchange gagal (${extended.error}) — memakai token asli`);
+    }
+  }
 
   let pageToken = token;
   let pageId;
   let pageName;
 
   if (type === "USER") {
-    const { data = [] } = await graph("me/accounts", { fields: "id,name,access_token", access_token: token });
+    const { data = [] } = await graph("me/accounts", { fields: "id,name,access_token", access_token: userTokenLong });
     if (data.length === 0) throw new Error("Token user ini tidak mengelola Page apa pun");
 
     const wanted = pageRef
@@ -116,7 +135,7 @@ async function main() {
       accountName: pageName,
       platformId: pageId,
       accessToken: encryptToken(pageToken),
-      refreshToken: type === "USER" ? encryptToken(token) : undefined,
+      refreshToken: type === "USER" ? encryptToken(userTokenLong) : undefined,
       expiresAt: null,
     };
 
