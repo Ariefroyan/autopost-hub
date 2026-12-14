@@ -69,14 +69,16 @@ export default function PrivacyPage() {
                 <td className="py-1.5 pr-3">Facebook Page</td>
                 <td className="py-1.5">
                   <code>pages_show_list</code>, <code>pages_read_engagement</code>,{" "}
-                  <code>pages_manage_posts</code>, <code>publish_video</code>
+                  <code>pages_manage_posts</code>, <code>publish_video</code>, <code>pages_messaging</code>
                 </td>
               </tr>
               <tr className="border-b border-slate-100 dark:border-zinc-900">
                 <td className="py-1.5 pr-3">Instagram</td>
                 <td className="py-1.5">
                   <code>instagram_business_basic</code>,{" "}
-                  <code>instagram_business_content_publish</code>
+                  <code>instagram_business_content_publish</code>,{" "}
+                  <code>instagram_business_manage_comments</code>,{" "}
+                  <code>instagram_business_manage_messages</code>
                 </td>
               </tr>
               <tr className="border-b border-slate-100 dark:border-zinc-900">
@@ -89,7 +91,8 @@ export default function PrivacyPage() {
               <tr>
                 <td className="py-1.5 pr-3">YouTube</td>
                 <td className="py-1.5">
-                  <code>youtube.upload</code>, <code>youtube.readonly</code>
+                  <code>youtube.upload</code>, <code>youtube.readonly</code>,{" "}
+                  <code>youtube.force-ssl</code>
                 </td>
               </tr>
             </tbody>

@@ -11,7 +11,8 @@ const platforms = [
     idKey: "INSTAGRAM_APP_ID",
     secretKey: "INSTAGRAM_APP_SECRET",
     extraKeys: ["INSTAGRAM_UNIFIED_CONFIG_ID"],
-    scope: "instagram_business_basic, instagram_business_content_publish",
+    scope:
+      "instagram_business_basic, instagram_business_content_publish, instagram_business_manage_comments, instagram_business_manage_messages",
     dashboard: "Meta App > Instagram > API setup with Instagram login > Business login settings",
     note: "Akun IG harus Business/Creator. Unified login wajib INSTAGRAM_UNIFIED_CONFIG_ID (Facebook Login for Business > Configurations).",
   },
@@ -19,7 +20,8 @@ const platforms = [
     key: "FACEBOOK",
     idKey: "FACEBOOK_APP_ID",
     secretKey: "FACEBOOK_APP_SECRET",
-    scope: "pages_show_list, pages_read_engagement, pages_manage_posts, publish_video",
+    scope:
+      "pages_show_list, pages_read_engagement, pages_manage_posts, publish_video, pages_messaging",
     dashboard: "Meta App > Facebook Login for Business > Settings",
     note: "Butuh Facebook Page. Page dipilih otomatis atau lewat FACEBOOK_PAGE_ID.",
   },
@@ -35,7 +37,7 @@ const platforms = [
     key: "YOUTUBE",
     idKey: "GOOGLE_CLIENT_ID",
     secretKey: "GOOGLE_CLIENT_SECRET",
-    scope: "youtube.upload, youtube.readonly",
+    scope: "youtube.upload, youtube.readonly, youtube.force-ssl",
     dashboard: "Google Cloud > APIs & Services > Credentials (OAuth client: Web application)",
     note: "Aktifkan YouTube Data API v3. youtube.upload = restricted scope.",
   },

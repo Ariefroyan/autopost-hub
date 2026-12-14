@@ -21,13 +21,18 @@ const PROVIDERS: Record<PlatformKey, Provider> = {
     idEnv: "INSTAGRAM_APP_ID",
     secretEnv: "INSTAGRAM_APP_SECRET",
     configIdEnv: "INSTAGRAM_UNIFIED_CONFIG_ID",
-    scope: "instagram_business_basic,instagram_business_content_publish",
+    // Unified login mengambil izin dari config_id di dashboard Meta; daftar ini hanya
+    // untuk dokumentasi dan pemeriksaan kesiapan, bukan parameter otorisasi.
+    scope:
+      "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages",
     authorizeUrl: "https://www.facebook.com/v23.0/dialog/oauth",
   },
   FACEBOOK: {
     idEnv: "FACEBOOK_APP_ID",
     secretEnv: "FACEBOOK_APP_SECRET",
-    scope: "pages_show_list,pages_read_engagement,pages_manage_posts,publish_video",
+    // pages_messaging: balas DM Messenger. Balas komentar memakai pages_manage_posts.
+    scope:
+      "pages_show_list,pages_read_engagement,pages_manage_posts,publish_video,pages_messaging",
     authorizeUrl: "https://www.facebook.com/v23.0/dialog/oauth",
   },
   TIKTOK: {
@@ -39,8 +44,9 @@ const PROVIDERS: Record<PlatformKey, Provider> = {
   YOUTUBE: {
     idEnv: "GOOGLE_CLIENT_ID",
     secretEnv: "GOOGLE_CLIENT_SECRET",
+    // force-ssl wajib untuk membalas komentar YouTube (comments.insert).
     scope:
-      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
+      "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl",
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
   },
 };
