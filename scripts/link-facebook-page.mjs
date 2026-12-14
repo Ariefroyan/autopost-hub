@@ -35,10 +35,10 @@ const arg = (name) => {
   return i === -1 ? undefined : args[i + 1];
 };
 
-async function graph(path, params = {}) {
+async function graph(path, params = {}, method = "GET") {
   const url = new URL(`${GRAPH}/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  const res = await fetch(url);
+  const res = await fetch(url, { method });
   const json = await res.json();
   if (!res.ok || json.error) {
     throw new Error(`Graph ${path}: ${json.error?.message ?? res.statusText} (code ${json.error?.code ?? res.status})`);
@@ -128,10 +128,11 @@ async function main() {
     console.log(`Tersimpan: id=${saved.id} nama=${saved.accountName} platformId=${saved.platformId}`);
     console.log(`Jumlah akun di workspace: ${await prisma.socialAccount.count({ where: { workspaceId: workspace.id } })}`);
 
-    const sub = await graph(`${pageId}/subscribed_apps`, {
-      subscribed_fields: "feed,messages",
-      access_token: pageToken,
-    }).catch((e) => ({ error: e.message }));
+    const sub = await graph(
+      `${pageId}/subscribed_apps`,
+      { subscribed_fields: "feed,messages", access_token: pageToken },
+      "POST",
+    ).catch((e) => ({ error: e.message }));
     console.log(`Langganan webhook Page: ${sub.success ? "ok" : `gagal — ${sub.error}`}`);
     return 0;
   } finally {
